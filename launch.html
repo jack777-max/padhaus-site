@@ -210,7 +210,9 @@ document.getElementById("launch").onclick = async () => {
     const receipt = await tx.wait();
     const count = Number(await getReadFactory().tokenCount());
     const addr = await getReadFactory().allTokens(count - 1);
-    status.innerHTML = 'Token is live: <span class="mono">' + addr + '</span> · <a href="token.html?address=' + addr + '&chain=' + getActiveChainId() + '">View details</a>';
+    const tokenUrl = "token.html?address=" + addr + "&chain=" + getActiveChainId();
+    status.innerHTML = 'Token is live: <span class="mono">' + addr + '</span> · <a href="' + tokenUrl + '">View details</a> · Opening your token page\u2026';
+    setTimeout(() => { location.href = tokenUrl; }, 2500);
   } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
 };
 </script>
