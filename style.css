@@ -162,3 +162,6 @@ a { color: var(--accent); }
 .profile-token-row { display: flex; gap: .9rem; align-items: center; }
 .profile-token-row .card-title { flex: 1; min-width: 0; }
 .profile-cover-img { max-width: 100%; height: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-strong); display: block; }
+
+header .brand { display: inline-flex; align-items: center; gap: 8px; }
+.brand-mark { height: 26px; width: auto; display: block; }
