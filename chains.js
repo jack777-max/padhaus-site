@@ -27,6 +27,11 @@
  *   nativeName     string        Native coin name (for wallet_addEthereumChain).
  *   explorerUrl    string|null   Block explorer (null if not yet verified).
  *   testnet        boolean       true = test network (not real money).
+ *   accent         string        Brand accent for this chain: app.js sets
+ *                                it as the --accent CSS variable while the
+ *                                chain is active (Robinhood lime, BSC gold,
+ *                                Base blue). Ahmad's idea, 2026-12-05.
+ *   accentText     string        Foreground color on accent surfaces.
  *
  * Per-chain deploy presets (curve parameters, router, deployer key) live
  * in the chains/ folder at the project root — see chains/README.md.
@@ -41,6 +46,8 @@ const PADHAUS_CHAINS = {
   // when the file's chainId matches, so a testnet redeploy needs no edit here.
   97: {
     chainId: 97,
+    accent: "#f0b90b",
+    accentText: "#111111",
     name: "BSC Testnet",
     rpcUrl: "https://data-seed-prebsc-1-s1.binance.org:8545",
     factoryAddress: "0xc02FbE0BEBdD351EC5bb0d72921F7c6C62af454B",
@@ -57,6 +64,8 @@ const PADHAUS_CHAINS = {
   // when the site repo is synced + pushed, which waits for his go.
   4663: {
     chainId: 4663,
+    accent: "#98ee54",
+    accentText: "#111111",
     name: "Robinhood Chain",
     rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
     factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
@@ -70,6 +79,8 @@ const PADHAUS_CHAINS = {
   // Preset — not deployed yet (factoryAddress null).
   56: {
     chainId: 56,
+    accent: "#f0b90b",
+    accentText: "#111111",
     name: "BNB Smart Chain",
     rpcUrl: "https://bsc-dataseed.bnbchain.org",
     factoryAddress: null,
@@ -84,6 +95,8 @@ const PADHAUS_CHAINS = {
   // for this chain is still TODO-VERIFY (see chains/base.json).
   8453: {
     chainId: 8453,
+    accent: "#0052ff",
+    accentText: "#ffffff",
     name: "Base",
     rpcUrl: "https://mainnet.base.org",
     factoryAddress: null,

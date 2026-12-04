@@ -404,6 +404,11 @@ async function onChainSelected(newChainId) {
 }
 
 function initChainUI() {
+  const cfg0 = getChain();
+  if (cfg0 && cfg0.accent) {
+    document.documentElement.style.setProperty("--accent", cfg0.accent);
+    if (cfg0.accentText) document.documentElement.style.setProperty("--accent-text", cfg0.accentText);
+  }
   const select = document.getElementById("chainSwitcher");
   if (select) {
     select.innerHTML = "";
