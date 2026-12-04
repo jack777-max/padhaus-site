@@ -119,6 +119,11 @@ a { color: var(--accent); }
 .trade-sell { color: var(--error-text); font-weight: 700; }
 .badge-dev { border-color: #3fb950; color: #3fb950; font-size: .62rem; padding: .05rem .4rem; margin-left: .35rem; vertical-align: middle; }
 
+/* ---------- token search (homepage) ---------- */
+.token-search { display: flex; gap: .6rem; align-items: stretch; margin: .8rem 0 .4rem; }
+.token-search input { flex: 1; margin: 0; }
+.search-message { margin: .6rem 0; }
+
 /* ---------- deployer profiles ---------- */
 .creator-chip { display: inline-flex; align-items: center; gap: .45rem; color: var(--text); text-decoration: none; font-weight: 600; margin-top: .25rem; }
 .creator-chip:hover { color: var(--accent); }
