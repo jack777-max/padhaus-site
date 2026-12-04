@@ -52,46 +52,6 @@ const PADHAUS_CHAINS = {
     explorerUrl: "https://robinhoodchain.blockscout.com",
     testnet: false
   },
-  // Preset — not deployed yet (factoryAddress null).
-  56: {
-    chainId: 56,
-    name: "BNB Smart Chain",
-    rpcUrl: "https://bsc-dataseed.bnbchain.org",
-    factoryAddress: null,
-    nativeSymbol: "BNB",
-    nativeName: "BNB",
-    explorerUrl: "https://bscscan.com",
-    testnet: false
-  },
-  // Preset — not deployed yet (factoryAddress null). Added 2026-11-23 at
-  // Ahmad's request; RPC verified live (eth_chainId = 0x1).
-  // Graduation router still TODO-VERIFY (see chains/ethereum.json).
-  1: {
-    chainId: 1,
-    name: "Ethereum",
-    rpcUrl: "https://ethereum-rpc.publicnode.com",
-    factoryAddress: null,
-    nativeSymbol: "ETH",
-    nativeName: "Ether",
-    explorerUrl: "https://etherscan.io",
-    testnet: false
-  },
-  // Preset — not deployed yet (factoryAddress null). The chain is NOT on
-  // mainnet yet: Zero (LayerZero) launches mainnet on 30 Nov 2026 (chainId
-  // 33002, gas ZRO); as of 23 Nov 2026 there is no public RPC/explorer, so
-  // rpcUrl is null. The zero-chain-watch monitor reports the official
-  // parameters as soon as they are published, then this entry gets filled
-  // in. Graduation router TODO-VERIFY (chains/zero.json).
-  33002: {
-    chainId: 33002,
-    name: "Zero (LayerZero)",
-    rpcUrl: null,
-    factoryAddress: null,
-    nativeSymbol: "ZRO",
-    nativeName: "ZRO",
-    explorerUrl: null,
-    testnet: false
-  },
   // Preset — not deployed yet (factoryAddress null). The graduation router
   // for this chain is still TODO-VERIFY (see chains/base.json).
   8453: {
@@ -107,7 +67,7 @@ const PADHAUS_CHAINS = {
 };
 
 /* Display order in the network switcher dropdown (default chain first). */
-const PADHAUS_CHAIN_ORDER = [97, 4663, 56, 8453, 1, 33002];
+const PADHAUS_CHAIN_ORDER = [97, 4663, 8453];
 
 /* Active chain when the user has never picked one. */
 const PADHAUS_DEFAULT_CHAIN_ID = 97;
