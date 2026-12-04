@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Padhaus — Token Details</title>
-<link rel="stylesheet" href="style.css?v=20261205g">
+<link rel="stylesheet" href="style.css?v=20261205i">
+<script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261205h"></script>
-<script src="app.js?v=20261205b"></script>
+<script src="chains.js?v=20261205i"></script>
+<script src="app.js?v=20261205c"></script>
 </head>
 <body>
 <header>
@@ -20,6 +21,7 @@
     <a href="https://x.com/padhaus" target="_blank" rel="noopener">X</a>
   </nav>
   <div class="header-right">
+    <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle light or dark mode">\u263E</button>
     <select id="chainSwitcher" class="chain-switcher" aria-label="Network"></select>
     <span class="muted chain-badge">Robinhood Chain · chain 4663</span>
   </div>
@@ -407,8 +409,8 @@ function buildChartSvg(trades) {
   const col = (side) => (side === "Buy" ? "#3fb950" : "#e5534b");
   const sym = esc(nativeSymbol());
   let s = '<svg class="price-chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Price chart">';
-  s += '<line x1="' + padL + '" y1="' + Y(rawMax).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(rawMax).toFixed(1) + '" stroke="#232a35" stroke-width="1"/>';
-  s += '<line x1="' + padL + '" y1="' + Y(rawMin).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(rawMin).toFixed(1) + '" stroke="#232a35" stroke-width="1"/>';
+  s += '<line x1="' + padL + '" y1="' + Y(rawMax).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(rawMax).toFixed(1) + '" stroke="rgba(127,140,160,0.55)" stroke-width="1"/>';
+  s += '<line x1="' + padL + '" y1="' + Y(rawMin).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(rawMin).toFixed(1) + '" stroke="rgba(127,140,160,0.55)" stroke-width="1"/>';
   if (trades.length === 1) {
     const t = trades[0];
     s += '<line x1="' + padL + '" y1="' + Y(t.price).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(t.price).toFixed(1) + '" stroke="' + col(t.side) + '" stroke-width="1.5" stroke-dasharray="5 4"/>';

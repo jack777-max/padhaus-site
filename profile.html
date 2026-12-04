@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Padhaus — Deployer Profile</title>
 <meta name="description" content="Padhaus deployer profiles: the launches behind a wallet, across every Padhaus network.">
-<link rel="stylesheet" href="style.css?v=20261205g">
+<link rel="stylesheet" href="style.css?v=20261205i">
+<script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261205h"></script>
-<script src="app.js?v=20261205b"></script>
+<script src="chains.js?v=20261205i"></script>
+<script src="app.js?v=20261205c"></script>
 </head>
 <body>
 <header>
@@ -21,6 +22,7 @@
     <a href="https://x.com/padhaus" target="_blank" rel="noopener">X</a>
   </nav>
   <div class="header-right">
+    <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle light or dark mode">\u263E</button>
     <span class="badge chain-badge">Deployer profile · all networks</span>
   </div>
 </header>

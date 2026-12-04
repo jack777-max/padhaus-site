@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Padhaus — Fair-Launch Launchpad</title>
 <meta name="description" content="Padhaus is a fair-launch launchpad: launching is free, creators set their own trade fee, and fees are frozen per token at launch.">
-<link rel="stylesheet" href="style.css?v=20261205g">
+<link rel="stylesheet" href="style.css?v=20261205i">
+<script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261205h"></script>
-<script src="app.js?v=20261205b"></script>
+<script src="chains.js?v=20261205i"></script>
+<script src="app.js?v=20261205c"></script>
 </head>
 <body>
 <header>
@@ -21,6 +22,7 @@
     <a href="https://x.com/padhaus" target="_blank" rel="noopener">X</a>
   </nav>
   <div class="header-right">
+    <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle light or dark mode">\u263E</button>
     <select id="chainSwitcher" class="chain-switcher" aria-label="Network"></select>
     <span class="badge chain-badge">Robinhood Chain · chain 4663</span>
   </div>

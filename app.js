@@ -403,12 +403,36 @@ async function onChainSelected(newChainId) {
   location.href = target.toString();
 }
 
-function initChainUI() {
+function padhausTheme() {
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
+function applyChainAccent() {
   const cfg0 = getChain();
-  if (cfg0 && cfg0.accent) {
-    document.documentElement.style.setProperty("--accent", cfg0.accent);
-    if (cfg0.accentText) document.documentElement.style.setProperty("--accent-text", cfg0.accentText);
-  }
+  if (!cfg0 || !cfg0.accent) return;
+  const acc = padhausTheme() === "light" && cfg0.accentLight ? cfg0.accentLight : cfg0.accent;
+  document.documentElement.style.setProperty("--accent", acc);
+  if (cfg0.accentText) document.documentElement.style.setProperty("--accent-text", cfg0.accentText);
+}
+
+function initThemeUI() {
+  const btn = document.getElementById("themeToggle");
+  if (!btn) return;
+  const paint = () => { btn.textContent = padhausTheme() === "light" ? "\u2600" : "\u263E"; };
+  paint();
+  btn.onclick = () => {
+    const next = padhausTheme() === "light" ? "dark" : "light";
+    if (next === "light") document.documentElement.dataset.theme = "light";
+    else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem("padhaus.theme", next); } catch (_) { /* ignore */ }
+    paint();
+    applyChainAccent();
+  };
+}
+
+function initChainUI() {
+  applyChainAccent();
+  initThemeUI();
   const select = document.getElementById("chainSwitcher");
   if (select) {
     select.innerHTML = "";

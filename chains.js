@@ -32,6 +32,9 @@
  *                                chain is active (Robinhood lime, BSC gold,
  *                                Base blue). Ahmad's idea, 2026-12-05.
  *   accentText     string        Foreground color on accent surfaces.
+ *   accentLight    string        Accent shade used in light theme (the
+ *                                bright dark-theme accent is unreadable
+ *                                as text on white).
  *
  * Per-chain deploy presets (curve parameters, router, deployer key) live
  * in the chains/ folder at the project root — see chains/README.md.
@@ -47,6 +50,7 @@ const PADHAUS_CHAINS = {
   97: {
     chainId: 97,
     accent: "#f0b90b",
+    accentLight: "#a87b05",
     accentText: "#111111",
     name: "BSC Testnet",
     rpcUrl: "https://data-seed-prebsc-1-s1.binance.org:8545",
@@ -65,6 +69,7 @@ const PADHAUS_CHAINS = {
   4663: {
     chainId: 4663,
     accent: "#98ee54",
+    accentLight: "#4d9f0c",
     accentText: "#111111",
     name: "Robinhood Chain",
     rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
@@ -80,6 +85,7 @@ const PADHAUS_CHAINS = {
   56: {
     chainId: 56,
     accent: "#f0b90b",
+    accentLight: "#a87b05",
     accentText: "#111111",
     name: "BNB Smart Chain",
     rpcUrl: "https://bsc-dataseed.bnbchain.org",
@@ -96,6 +102,7 @@ const PADHAUS_CHAINS = {
   8453: {
     chainId: 8453,
     accent: "#0052ff",
+    accentLight: "#0052ff",
     accentText: "#ffffff",
     name: "Base",
     rpcUrl: "https://mainnet.base.org",
