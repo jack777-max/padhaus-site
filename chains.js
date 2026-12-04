@@ -32,7 +32,10 @@
  * in the chains/ folder at the project root — see chains/README.md.
  */
 const PADHAUS_CHAINS = {
-  // Default chain & the only one deployed so far (Milestone 2).
+  // Testnet sandbox. NOT in PADHAUS_CHAIN_ORDER, so it never appears in
+  // the network switcher or the homepage groups (Ahmad's order 2026-12-05:
+  // mainnet-only presentation for the public intro). Still reachable via
+  // ?chain=97 links for deployers who want a free trial launch first.
   // Factory address = the LIVE deployment in deployment-testnet.json; app.js
   // still reads that file and uses its address as an override for this chain
   // when the file's chainId matches, so a testnet redeploy needs no edit here.
@@ -94,10 +97,10 @@ const PADHAUS_CHAINS = {
 };
 
 /* Display order in the network switcher dropdown (default chain first). */
-const PADHAUS_CHAIN_ORDER = [97, 4663, 56, 8453];
+const PADHAUS_CHAIN_ORDER = [4663, 56, 8453];
 
 /* Active chain when the user has never picked one. */
-const PADHAUS_DEFAULT_CHAIN_ID = 97;
+const PADHAUS_DEFAULT_CHAIN_ID = 4663;
 
 /* Tokens hidden from the site's listings (internal test tokens). They still
  * exist on-chain; the web simply never displays them. Keys are chain ids,

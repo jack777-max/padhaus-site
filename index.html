@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Padhaus — Fair-Launch Launchpad (BSC Testnet Prototype)</title>
+<title>Padhaus — Fair-Launch Launchpad</title>
 <meta name="description" content="Padhaus is a fair-launch launchpad: launching is free, creators set their own trade fee, and fees are frozen per token at launch.">
 <link rel="stylesheet" href="style.css?v=20261205e">
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261205d"></script>
+<script src="chains.js?v=20261205f"></script>
 <script src="app.js?v=20261205a"></script>
 </head>
 <body>
@@ -22,12 +22,12 @@
   </nav>
   <div class="header-right">
     <select id="chainSwitcher" class="chain-switcher" aria-label="Network"></select>
-    <span class="badge chain-badge">Prototype — BSC Testnet · chain 97</span>
+    <span class="badge chain-badge">Robinhood Chain · chain 4663</span>
   </div>
 </header>
 <main>
   <section class="hero">
-    <span class="badge badge-hero" data-chain-hero>Prototype — BSC Testnet</span>
+    <span class="badge badge-hero" data-chain-hero>Live — Robinhood Chain</span>
     <h1>Launch fair.<br>Trade fair.</h1>
     <p class="hero-sub">Padhaus is a fair-launch launchpad with no gatekeepers and no surprises.
     Anyone can launch a token on a transparent bonding curve — and the rules you launch with
@@ -58,9 +58,9 @@
         to a DEX liquidity pool. A flat 2% graduation fee applies only at that moment.</p>
       </div>
     </div>
-    <p class="muted hero-note">This site is a public prototype. BSC Testnet is the only live
-    network — testnet tokens have no real-world value. Tokens are listed below grouped by
-    network; some networks have no tokens yet.</p>
+    <p class="muted hero-note">Padhaus is live on Robinhood Chain, with more networks
+    on the way. Tokens are listed below grouped by network; some networks have no
+    tokens yet.</p>
   </section>
 
   <div id="notice" class="banner"></div>
@@ -79,7 +79,7 @@
   <div id="groups"></div>
 </main>
 <footer>
-  <span class="muted">Padhaus — fair-launch launchpad · <span class="chain-badge">Prototype — BSC Testnet · chain 97</span>. Testnet tokens have no real-world value.</span>
+  <span class="muted">Padhaus — fair-launch launchpad · <span class="chain-badge">Robinhood Chain · chain 4663</span> · <a href="launch.html?chain=97">Try a free test launch on BSC Testnet</a></span>
 </footer>
 <script>
 (async () => {
