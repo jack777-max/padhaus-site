@@ -1,22 +1,34 @@
 {
   "network": "BSC Testnet",
   "chainId": 97,
-  "rpc": "https://bsc-testnet-rpc.publicnode.com",
+  "rpc": "https://data-seed-prebsc-1-s1.binance.org:8545",
   "explorer": "https://testnet.bscscan.com",
   "status": "deployed",
   "deployer": "0x793d51B5d919B594e5948F151480CA5EedcDF39d",
-  "keyFile": ".testnet-key (sekali-pakai, mode 600, nilai tidak dicatat di sini)",
+  "keyFile": ".testnet-key (mode 600, nilai tidak dicatat di sini)",
   "contracts": {
-    "mockRouter": {
-      "address": "0x2c01f389DD81ee661799764609DB60603dFCc286",
-      "deployTx": "0xea588f30c85971695d83590acea59a4b0b03bcfa262a6ff14d82fedfd44a2661"
+    "v3Factory": {
+      "address": "0xdE17E85B14AE463DE53A4547543704a4eF3532fa",
+      "deployTx": "0xa8e7858d1fc07dab44d99180d4367be6112bc7bfac03ebe78f78afef6551d49e"
+    },
+    "positionManager": {
+      "address": "0x5BE5ab879EfB68b6B39C24BFbE125fD386F2A64F",
+      "deployTx": "0xc953558ee49a372b02eedc6740e0f909f88d2cab57ae12d213a92dafdd51ef3e"
+    },
+    "weth": {
+      "address": "0xaBc666801893b17088CcBd6Eb445f3a9F9E3cf59",
+      "deployTx": "0xe36b2e34c3dbde5a62ad67b1e61e950323285508df5ced04e5282cf64ae37b83"
     },
     "launchpadFactory": {
-      "address": "0xa6Bde26F2d09898DdA8Fc72aCD7BFDA0129f7FD1",
-      "deployTx": "0x40d919f732cf80c641e4cfa81d5e8191517f0dafd8ef5c91fb6ee22d6d126476"
+      "address": "0xc02FbE0BEBdD351EC5bb0d72921F7c6C62af454B",
+      "deployTx": "0x78abad9800eff590f0df11c5e7b553cacf79f5740b1810dfa497fc2242b48a0a"
     }
   },
   "constructorParams": {
+    "v3Factory": "0xdE17E85B14AE463DE53A4547543704a4eF3532fa",
+    "positionManager": "0x5BE5ab879EfB68b6B39C24BFbE125fD386F2A64F",
+    "weth": "0xaBc666801893b17088CcBd6Eb445f3a9F9E3cf59",
+    "graduationDex": "Mock V3 (lokal)",
     "totalSupply": "1000000000000000000000000000",
     "saleAllocationBps": 8000,
     "virtualQuoteInit": "1000000000000000000",
@@ -25,23 +37,54 @@
     "feeRecipient": "0x793d51B5d919B594e5948F151480CA5EedcDF39d",
     "note": "Parameter diskalakan untuk testnet (virtualQuote 1 tBNB, graduasi 3 tBNB) agar terjangkau saldo faucet."
   },
-  "deployedAt": "2026-11-22T22:36:11.785371+00:00",
+  "deployedAt": "2026-11-24T18:07:23.937280+00:00",
+  "previousDeployment": {
+    "note": "Factory PRA-V3 (kode lama, router V2 legacy) \u2014 digantikan redeploy ini.",
+    "launchpadFactory": "0xa6Bde26F2d09898DdA8Fc72aCD7BFDA0129f7FD1",
+    "mockRouter": "0x2c01f389DD81ee661799764609DB60603dFCc286"
+  },
   "e2e": {
     "testToken": {
-      "address": "0x0B33C280a570b5f1897839B0BE2dAEFAfAd2841E",
-      "name": "Token Uji M2",
-      "symbol": "UJI",
-      "createTx": "0x73473e758a1f5bade359e047b22e30f65c9946895d633a6c6992dc1fc7a2d56a"
+      "address": "0x1434b6e084497865ec2bF5D2d49154A769ca4e90",
+      "name": "Alpha Test Token",
+      "symbol": "ATEST",
+      "createTx": "0x7ea8e616b6a1ae9ac56b8bc68e5aa551cf538015574550d690eb346729ddfe97"
     },
     "buy": {
       "amountIn": "0.05 tBNB",
-      "tx": "0xabd9a3b8680ec86e3c1dccb556d903d02ad39a4a15d4f6c2d7d2a93ba6a2e080"
+      "tx": "0xa62393e8edea66eda74ba79b935b6cf7f48aa12e5086fbe2f3d6f0422525e641"
     },
     "stateAfter": {
       "tokenCount": "1",
       "spotPriceWei": "1101450249 [1.101e9]",
       "buyerTokenBalanceWei": "47165316817532158170557408 [4.716e25]"
     },
-    "verifiedAt": "2026-11-22T22:36:27.790720+00:00"
+    "verifiedAt": "2026-11-24T18:07:43.460326+00:00"
+  },
+  "livenessCheck": {
+    "checkedAt": "2026-12-02T03:24:05.508880+00:00",
+    "note": "Siklus uji mingguan 2026-12-02: factory TIDAK diredeploy (bytecode runtime on-chain identik dengan sumber saat ini setelah immutables diperhitungkan; perubahan sumber sejak deploy hanya default konstruktor creatorShare 5000->7000, sudah diterapkan on-chain via setFeeConfig). Uji liveness ringan: token uji baru + beli kecil, bukan verify-e2e.sh penuh (hemat saldo).",
+    "testToken": {
+      "address": "0x124343b50abefc72a6024f67129bc32735dd7c73",
+      "name": "Alpha Test Token",
+      "symbol": "ATEST",
+      "createTx": "0x5fd4f663c982759bd2a481d3f60c2edbf15b757718c24079557989f4868bbb47"
+    },
+    "buy": {
+      "amountIn": "0.005 tBNB",
+      "tx": "0x7a8a395ed656114438c486437e445aeb4e3c18c1af7b7a2a895f1ac4ee3feccc"
+    },
+    "stateAfter": {
+      "tokenCount": "2",
+      "spotPriceWei": "1009924502",
+      "buyerTokenBalanceWei": "4925618189959699487536693",
+      "realQuoteWei": "4950000000000000",
+      "tokensSoldWei": "4925618189959699487536693",
+      "graduated": false,
+      "feeBpsSnapshot": 100,
+      "graduationFeeBpsSnapshot": 200,
+      "buybackBps": 2500
+    },
+    "deployerBalanceAfterWei": "56550980000000000"
   }
 }
