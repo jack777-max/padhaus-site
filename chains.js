@@ -52,6 +52,17 @@ const PADHAUS_CHAINS = {
     explorerUrl: "https://robinhoodchain.blockscout.com",
     testnet: false
   },
+  // Preset — not deployed yet (factoryAddress null).
+  56: {
+    chainId: 56,
+    name: "BNB Smart Chain",
+    rpcUrl: "https://bsc-dataseed.bnbchain.org",
+    factoryAddress: null,
+    nativeSymbol: "BNB",
+    nativeName: "BNB",
+    explorerUrl: "https://bscscan.com",
+    testnet: false
+  },
   // Preset — not deployed yet (factoryAddress null). The graduation router
   // for this chain is still TODO-VERIFY (see chains/base.json).
   8453: {
@@ -67,7 +78,7 @@ const PADHAUS_CHAINS = {
 };
 
 /* Display order in the network switcher dropdown (default chain first). */
-const PADHAUS_CHAIN_ORDER = [97, 4663, 8453];
+const PADHAUS_CHAIN_ORDER = [97, 4663, 56, 8453];
 
 /* Active chain when the user has never picked one. */
 const PADHAUS_DEFAULT_CHAIN_ID = 97;
