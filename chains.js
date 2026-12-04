@@ -15,6 +15,14 @@
  *                                null = NOT deployed yet: the UI marks it
  *                                "not deployed yet" and disables all write
  *                                actions (launch / buy / sell).
+ *   stakingAddress string|null   PhausStaking address on this chain.
+ *                                null = staking is not live on this chain
+ *                                yet: the stake page shows a clean
+ *                                "not live yet" state.
+ *   stakingTokenAddress string|null
+ *                                The token staked on this chain (the real
+ *                                $PHAUS on mainnet later; a mock token on
+ *                                testnet).
  *   nativeSymbol   string        Native coin symbol (ETH, BNB, tBNB, …).
  *   nativeName     string        Native coin name (for wallet_addEthereumChain).
  *   explorerUrl    string|null   Block explorer (null if not yet verified).
@@ -33,6 +41,8 @@ const PADHAUS_CHAINS = {
     name: "BSC Testnet",
     rpcUrl: "https://data-seed-prebsc-1-s1.binance.org:8545",
     factoryAddress: "0xc02FbE0BEBdD351EC5bb0d72921F7c6C62af454B",
+    stakingAddress: "0x8ff0Fe150384e2D4de168195be21A339820fd9D6",
+    stakingTokenAddress: "0xa035506320833493D85bAE3B5AAa4620a44E51B2",
     nativeSymbol: "tBNB",
     nativeName: "Test BNB",
     explorerUrl: "https://testnet.bscscan.com",
@@ -47,6 +57,8 @@ const PADHAUS_CHAINS = {
     name: "Robinhood Chain",
     rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
     factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
+    stakingAddress: null,
+    stakingTokenAddress: null,
     nativeSymbol: "ETH",
     nativeName: "Ether",
     explorerUrl: "https://robinhoodchain.blockscout.com",
@@ -58,6 +70,8 @@ const PADHAUS_CHAINS = {
     name: "BNB Smart Chain",
     rpcUrl: "https://bsc-dataseed.bnbchain.org",
     factoryAddress: null,
+    stakingAddress: null,
+    stakingTokenAddress: null,
     nativeSymbol: "BNB",
     nativeName: "BNB",
     explorerUrl: "https://bscscan.com",
@@ -70,6 +84,8 @@ const PADHAUS_CHAINS = {
     name: "Base",
     rpcUrl: "https://mainnet.base.org",
     factoryAddress: null,
+    stakingAddress: null,
+    stakingTokenAddress: null,
     nativeSymbol: "ETH",
     nativeName: "Ether",
     explorerUrl: "https://basescan.org",

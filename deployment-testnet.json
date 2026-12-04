@@ -22,6 +22,18 @@
     "launchpadFactory": {
       "address": "0xc02FbE0BEBdD351EC5bb0d72921F7c6C62af454B",
       "deployTx": "0x78abad9800eff590f0df11c5e7b553cacf79f5740b1810dfa497fc2242b48a0a"
+    },
+    "phausStaking": {
+      "address": "0x8ff0Fe150384e2D4de168195be21A339820fd9D6",
+      "deployTx": "0x3437f0f32b4d6a5169e700d03ccb2b0b0836463918f8f2698d94afc832ba5e5f",
+      "stakingToken": "0xa035506320833493D85bAE3B5AAa4620a44E51B2",
+      "note": "Kontrak staking $PHAUS (PhausStaking), owner = deployer testnet. Token staking di testnet adalah MockPhausToken (TPHAUS); di mainnet nanti diarahkan ke $PHAUS asli."
+    },
+    "mockPhausToken": {
+      "address": "0xa035506320833493D85bAE3B5AAa4620a44E51B2",
+      "deployTx": "0x37aa7a48a5d1124bca24b596a6fa4620f3045c34060ad028b7e6b2039dc67bcb",
+      "name": "Padhaus Test Token",
+      "symbol": "TPHAUS"
     }
   },
   "constructorParams": {
@@ -44,6 +56,21 @@
     "mockRouter": "0x2c01f389DD81ee661799764609DB60603dFCc286"
   },
   "e2e": {
+    "staking": {
+      "verifiedAt": "2026-12-05",
+      "flow": "approve -> stake 1000 TPHAUS -> depositRewards 0.01 tBNB -> claimableOf persis 10000000000000000 wei -> claim -> unstake penuh",
+      "approveTx": "0x455c46d6db839d23c28b441f85a8aceff97d8c3a3fc38d03fcde65daab2846e1",
+      "stakeTx": "0xf885da0488453467585593769e142de641bf8fb98e9c9c300ef55fde474384b8",
+      "depositTx": "0x35c7a45b18e44a3893bd4d76c93a2703c162d518c86814ac472d2ff89ff5b6b0",
+      "claimTx": "0x3f7810ccfbb77991d6e08b5124d5e69a00d7b652d010942ae89050b4efaa2165",
+      "unstakeTx": "0x35cee095529957c62fba384dd8bae3f772ebbd4ff0b1a201c12112f33952f170",
+      "stateAfter": {
+        "stakedOf": "0",
+        "claimableOf": "0",
+        "totalRewardsClaimed": "10000000000000000",
+        "deployerTokenBalance": "1000000000000000000000000"
+      }
+    },
     "testToken": {
       "address": "0x1434b6e084497865ec2bF5D2d49154A769ca4e90",
       "name": "Alpha Test Token",

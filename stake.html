@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Padhaus Staking</title>
+<link rel="stylesheet" href="style.css?v=20261205d">
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
+<script src="chains.js?v=20261205d"></script>
+<script src="app.js?v=20261205a"></script>
+</head>
+<body>
+<header>
+  <a href="index.html">Padhaus</a> <span class="muted">- fair-launch launchpad</span>
+  <nav>
+    <a href="index.html">Tokens</a>
+    <a href="launch.html">Launch Token</a>
+    <a href="stake.html">Stake</a>
+    <a href="profile.html" id="profileNavLink" style="display:none">Profile</a>
+    <a href="https://x.com/padhaus" target="_blank" rel="noopener">X</a>
+  </nav>
+  <div class="header-right">
+    <select id="chainSwitcher" class="chain-switcher" aria-label="Network"></select>
+    <span class="muted chain-badge">BSC Testnet · chain 97 · PROTOTYPE</span>
+  </div>
+</header>
+<main>
+  <div id="notice" class="banner"></div>
+  <h2>Stake <span id="tokenSymbolTitle">$PHAUS</span></h2>
+  <p class="muted">Stake the Padhaus token and earn a share of platform fees in <span data-native-symbol>tBNB</span>. Rewards come from the staker share of Padhaus trade fees and are split pro-rata by staked amount. No lock period: stake, unstake and claim at any time.</p>
+
+  <div class="card">
+    <h3>Pool</h3>
+    <table>
+      <tr><th>Staking contract</th><td id="stakingAddr" class="mono">-</td></tr>
+      <tr><th>Staking token</th><td id="stakingToken" class="mono">-</td></tr>
+      <tr><th>Total staked</th><td id="totalStaked">-</td></tr>
+      <tr><th>Total rewards deposited</th><td id="totalDeposited">-</td></tr>
+      <tr><th>Total rewards claimed</th><td id="totalClaimed">-</td></tr>
+      <tr><th>Rewards waiting for stakers</th><td id="undistributed">-</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>Your position</h3>
+    <table>
+      <tr><th>Your stake</th><td id="myStake">- (connect wallet)</td></tr>
+      <tr><th>Your share of the pool</th><td id="myShare">-</td></tr>
+      <tr><th>Your token balance</th><td id="myBal">-</td></tr>
+      <tr><th>Your claimable rewards</th><td id="myClaimable">-</td></tr>
+    </table>
+    <p><button id="connect" class="secondary">Connect Wallet</button> <button id="disconnect" class="secondary" style="display:none">Disconnect</button> <span id="acct" class="muted"></span></p>
+    <p><button id="claimBtn" disabled>Claim rewards</button> <span class="muted">Pays out your accrued <span data-native-symbol>tBNB</span> rewards.</span></p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Stake</h3>
+      <label>Amount <span id="stakeSymbolLabel">PHAUS</span></label>
+      <input id="stakeAmount" type="number" step="any" min="0" placeholder="1000">
+      <button id="stakeBtn" disabled>Stake</button>
+    </div>
+    <div class="card">
+      <h3>Unstake</h3>
+      <label>Amount <span id="unstakeSymbolLabel">PHAUS</span></label>
+      <input id="unstakeAmount" type="number" step="any" min="0" placeholder="1000">
+      <button id="unstakeBtn" disabled>Unstake</button>
+    </div>
+  </div>
+  <p id="status" class="muted"></p>
+</main>
+<script>
+let signer = null, account = null;
+let tokenDecimals = 18, tokenSymbol = "PHAUS";
+
+function setWriteEnabled(on) {
+  document.getElementById("stakeBtn").disabled = !on;
+  document.getElementById("unstakeBtn").disabled = !on;
+  document.getElementById("claimBtn").disabled = !on;
+}
+
+async function refresh() {
+  const staking = getReadStaking();
+  if (!staking) {
+    banner(document.getElementById("notice"), "Staking is not live on " + getChain().name + " yet.", false);
+    setWriteEnabled(false);
+    return;
+  }
+  const sAddr = stakingAddress();
+  document.getElementById("stakingAddr").textContent = sAddr;
+  const tokenAddr = await staking.stakingToken();
+  const token = getReadToken(tokenAddr);
+  const [tName, tSymbol, tDecimals, totalStaked, deposited, claimed, undistributed] = await Promise.all([
+    token.name(), token.symbol(), token.decimals(),
+    staking.totalStaked(), staking.totalRewardsDeposited(), staking.totalRewardsClaimed(), staking.undistributedRewards()
+  ]);
+  tokenSymbol = tSymbol;
+  tokenDecimals = tDecimals;
+  document.getElementById("tokenSymbolTitle").textContent = "$" + tSymbol;
+  document.getElementById("stakeSymbolLabel").textContent = tSymbol;
+  document.getElementById("unstakeSymbolLabel").textContent = tSymbol;
+  document.getElementById("stakingToken").textContent = tName + " (" + tSymbol + ") · " + tokenAddr;
+  document.getElementById("totalStaked").textContent = fmt(totalStaked, tokenDecimals) + " " + tSymbol;
+  document.getElementById("totalDeposited").textContent = fmt(deposited) + " " + nativeSymbol();
+  document.getElementById("totalClaimed").textContent = fmt(claimed) + " " + nativeSymbol();
+  document.getElementById("undistributed").textContent = fmt(undistributed) + " " + nativeSymbol();
+  if (account) {
+    const [myStake, myShare, myClaimable, myBal] = await Promise.all([
+      staking.stakedOf(account), staking.shareBpsOf(account), staking.claimableOf(account), token.balanceOf(account)
+    ]);
+    document.getElementById("myStake").textContent = fmt(myStake, tokenDecimals) + " " + tSymbol;
+    document.getElementById("myShare").textContent = (Number(myShare) / 100) + "%";
+    document.getElementById("myClaimable").textContent = fmt(myClaimable) + " " + nativeSymbol();
+    document.getElementById("myBal").textContent = fmt(myBal, tokenDecimals) + " " + tSymbol;
+  }
+}
+
+(async () => {
+  await loadDeployment();
+  await refresh();
+})();
+
+document.getElementById("connect").onclick = async () => {
+  try {
+    ({ signer, account } = await connectWallet());
+    document.getElementById("acct").textContent = account;
+    document.getElementById("disconnect").style.display = "";
+    if (isStakingLive()) setWriteEnabled(true);
+    await refresh();
+  } catch (e) { document.getElementById("status").textContent = "Failed: " + e.message; }
+};
+document.getElementById("disconnect").onclick = async () => { await disconnectWallet(); };
+window.addEventListener("padhaus:disconnected", () => {
+  signer = null; account = null;
+  document.getElementById("acct").textContent = "";
+  document.getElementById("disconnect").style.display = "none";
+  setWriteEnabled(false);
+  document.getElementById("myStake").textContent = "- (connect wallet)";
+  document.getElementById("myShare").textContent = "-";
+  document.getElementById("myClaimable").textContent = "-";
+  document.getElementById("myBal").textContent = "-";
+  document.getElementById("status").textContent = "Wallet disconnected.";
+});
+
+document.getElementById("stakeBtn").onclick = async () => {
+  const status = document.getElementById("status");
+  const raw = document.getElementById("stakeAmount").value;
+  try {
+    const amount = ethers.parseUnits(raw, tokenDecimals);
+    const staking = getReadStaking();
+    const tokenAddr = await staking.stakingToken();
+    const token = new ethers.Contract(tokenAddr, ERC20_ABI, signer);
+    const sAddr = stakingAddress();
+    const allowance = await token.allowance(account, sAddr);
+    if (allowance < amount) {
+      status.textContent = "Approve first: waiting for signature…";
+      const atx = await token.approve(sAddr, amount);
+      await atx.wait();
+    }
+    const write = getWriteStaking(signer);
+    status.textContent = "Waiting for signature…";
+    const tx = await write.stake(amount);
+    status.textContent = "Sent: " + tx.hash + " - waiting for confirmation…";
+    await tx.wait();
+    status.textContent = "Staked. Tx: " + tx.hash;
+    await refresh();
+  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+};
+
+document.getElementById("unstakeBtn").onclick = async () => {
+  const status = document.getElementById("status");
+  const raw = document.getElementById("unstakeAmount").value;
+  try {
+    const amount = ethers.parseUnits(raw, tokenDecimals);
+    const write = getWriteStaking(signer);
+    status.textContent = "Waiting for signature…";
+    const tx = await write.unstake(amount);
+    status.textContent = "Sent: " + tx.hash + " - waiting for confirmation…";
+    await tx.wait();
+    status.textContent = "Unstaked. Tx: " + tx.hash;
+    await refresh();
+  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+};
+
+document.getElementById("claimBtn").onclick = async () => {
+  const status = document.getElementById("status");
+  try {
+    const write = getWriteStaking(signer);
+    status.textContent = "Waiting for signature…";
+    const tx = await write.claim();
+    status.textContent = "Sent: " + tx.hash + " - waiting for confirmation…";
+    await tx.wait();
+    status.textContent = "Rewards claimed. Tx: " + tx.hash;
+    await refresh();
+  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+};
+</script>
+</body>
+</html>

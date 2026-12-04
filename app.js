@@ -44,6 +44,19 @@ const ERC20_ABI = [
   "function allowance(address, address) view returns (uint256)",
   "function approve(address, uint256) returns (bool)"
 ];
+const STAKING_ABI = [
+  "function stakingToken() view returns (address)",
+  "function totalStaked() view returns (uint256)",
+  "function totalRewardsDeposited() view returns (uint256)",
+  "function totalRewardsClaimed() view returns (uint256)",
+  "function undistributedRewards() view returns (uint256)",
+  "function stakedOf(address) view returns (uint256)",
+  "function claimableOf(address) view returns (uint256)",
+  "function shareBpsOf(address) view returns (uint256)",
+  "function stake(uint256 amount)",
+  "function unstake(uint256 amount)",
+  "function claim() returns (uint256)"
+];
 
 /* ---------- Active chain ---------- */
 
@@ -123,6 +136,29 @@ function getReadTokenFor(tokenAddr, chainId) {
 }
 
 function getReadToken(tokenAddr) { return getReadTokenFor(tokenAddr, activeChainId); }
+
+/* ---------- Staking (PhausStaking) ---------- */
+
+function stakingAddressFor(chainId) {
+  const cfg = getChain(chainId);
+  return (cfg && cfg.stakingAddress) || null;
+}
+
+function stakingAddress() { return stakingAddressFor(activeChainId); }
+
+function isStakingLive() { return !!stakingAddress(); }
+
+function getReadStaking() {
+  const addr = stakingAddress();
+  if (!addr) return null;
+  return new ethers.Contract(addr, STAKING_ABI, getReadProvider());
+}
+
+function getWriteStaking(signer) {
+  const addr = stakingAddress();
+  if (!addr) throw new Error("Staking is not live on " + getChain().name + " yet.");
+  return new ethers.Contract(addr, STAKING_ABI, signer);
+}
 
 /* Ask a wallet to switch to a given chain; if the wallet does not know
  * the chain yet, offer to add it from the chains.js configuration. Works

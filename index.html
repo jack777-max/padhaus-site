@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Padhaus — Fair-Launch Launchpad (BSC Testnet Prototype)</title>
 <meta name="description" content="Padhaus is a fair-launch launchpad: launching is free, creators set their own trade fee, and fees are frozen per token at launch.">
-<link rel="stylesheet" href="style.css?v=20261205c">
+<link rel="stylesheet" href="style.css?v=20261205d">
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261205c"></script>
-<script src="app.js?v=20261125a"></script>
+<script src="chains.js?v=20261205d"></script>
+<script src="app.js?v=20261205a"></script>
 </head>
 <body>
 <header>
@@ -16,6 +16,7 @@
   <nav>
     <a href="index.html">Tokens</a>
     <a href="launch.html">Launch Token</a>
+    <a href="stake.html">Stake</a>
     <a href="profile.html" id="profileNavLink" style="display:none">Profile</a>
     <a href="https://x.com/padhaus" target="_blank" rel="noopener">X</a>
   </nav>
@@ -65,6 +66,11 @@
   <div id="notice" class="banner"></div>
   <h2 id="tokens">Tokens launched</h2>
   <p class="muted">Read live from the factory contract on each network, grouped by network. Click a token for details and trading.</p>
+  <div class="token-search">
+    <input id="tokenSearchInput" type="text" placeholder="Search by token name, symbol, or contract address" aria-label="Search tokens by name, symbol, or contract address">
+    <button type="button" id="tokenSearchBtn">Search</button>
+  </div>
+  <div id="searchResults" aria-live="polite"></div>
   <div class="segmented" role="tablist" aria-label="Token discovery views">
     <button type="button" class="seg-btn active" data-view="new">New</button>
     <button type="button" class="seg-btn" data-view="active">Active</button>
@@ -91,6 +97,123 @@
       document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
       for (const chainId of groups.keys()) renderGroup(chainId);
     };
+  });
+
+  /* ---------- Token search ----------
+   * A full 0x address is checked against the ACTIVE chain (the header
+   * switcher): first against that chain's already loaded discovery
+   * group, and, while the group is still loading, by enumerating the
+   * chain's factory directly (tokenCount + allTokens, the same
+   * registry the discovery lists are built from). Name and symbol
+   * fragments filter the tokens already loaded for the discovery
+   * lists across all networks. Switching chains reloads the page,
+   * which clears the search like every other piece of page state. */
+  const searchInput = document.getElementById("tokenSearchInput");
+  const searchBtn = document.getElementById("tokenSearchBtn");
+  const searchResults = document.getElementById("searchResults");
+  let searchSeq = 0; // stale async results never overwrite a newer search
+
+  function searchMessage(msg) {
+    searchResults.innerHTML = '<p class="muted search-message">' + esc(msg) + "</p>";
+  }
+
+  function searchRowHtml(chainId, t) {
+    const cfg = PADHAUS_CHAINS[chainId];
+    return `<div class="card token-card">
+      <div class="card-head">
+        <div class="logo-slot">${tokenLogoPlaceholderHtml(t.symbol)}</div>
+        <div class="card-title">
+          <h3>${esc(t.name)} <span class="muted">($${esc(t.symbol)})</span></h3>
+          <div class="mono">${esc(t.addr)}</div>
+          <div class="muted">${esc(cfg.name)} · chain ${cfg.chainId}</div>
+        </div>
+      </div>
+      <a href="token.html?address=${t.addr}&chain=${chainId}"><button class="secondary">Details / Trade</button></a>
+    </div>`;
+  }
+
+  async function searchByAddress(chainId, address, seq) {
+    const cfg = PADHAUS_CHAINS[chainId];
+    const target = address.toLowerCase();
+    if (!factoryAddressFor(chainId)) {
+      searchMessage("Padhaus has no factory on " + cfg.name + " yet, so address search is not available on this network.");
+      return;
+    }
+    // Hidden tokens are never displayed anywhere on the site.
+    if ((PADHAUS_HIDDEN_TOKENS[chainId] || []).includes(target)) {
+      searchMessage("No Padhaus token found for this address on " + cfg.name + ".");
+      return;
+    }
+    const g = groups.get(chainId);
+    if (g && g.complete) {
+      const hit = g.tokens.find((t) => t.addr.toLowerCase() === target);
+      if (hit) searchResults.innerHTML = searchRowHtml(chainId, hit);
+      else searchMessage("No Padhaus token found for this address on " + cfg.name + ".");
+      return;
+    }
+    // The group is still loading: enumerate the factory directly.
+    const factory = getReadFactoryFor(chainId);
+    searchMessage("Searching " + cfg.name + "…");
+    const count = Number(await factory.tokenCount());
+    for (let i = 0; i < count; i++) {
+      const addr = await factory.allTokens(i);
+      if (addr.toLowerCase() !== target) continue;
+      const token = getReadTokenFor(addr, chainId);
+      const [name, symbol] = await Promise.all([token.name(), token.symbol()]);
+      if (seq !== searchSeq) return;
+      searchResults.innerHTML = searchRowHtml(chainId, { addr, name, symbol });
+      return;
+    }
+    if (seq !== searchSeq) return;
+    searchMessage("No Padhaus token found for this address on " + cfg.name + ".");
+  }
+
+  function searchByText(q) {
+    const needle = q.toLowerCase();
+    let anyLoaded = false;
+    const rows = [];
+    for (const chainId of PADHAUS_CHAIN_ORDER) {
+      const g = groups.get(chainId);
+      if (!g) continue;
+      anyLoaded = true;
+      for (const t of g.tokens) {
+        if (t.name.toLowerCase().includes(needle) || t.symbol.toLowerCase().includes(needle)) {
+          rows.push(searchRowHtml(chainId, t));
+        }
+      }
+    }
+    if (!anyLoaded) {
+      searchMessage("Tokens are still loading. Please try your search again in a moment.");
+    } else if (!rows.length) {
+      searchMessage('No tokens matching "' + q + '" have been launched yet.');
+    } else {
+      searchResults.innerHTML = rows.join("");
+    }
+  }
+
+  async function runSearch() {
+    const q = searchInput.value.trim();
+    const seq = ++searchSeq;
+    if (!q) { searchResults.innerHTML = ""; return; }
+    if (/^0x/i.test(q)) {
+      if (!/^0x[0-9a-fA-F]{40}$/.test(q)) {
+        searchMessage("That does not look like a valid token address. Paste the full 0x address, or search by name or symbol instead.");
+        return;
+      }
+      try {
+        await searchByAddress(getActiveChainId(), q, seq);
+      } catch (e) {
+        if (seq === searchSeq) searchMessage("Could not search this network right now. Please try again later.");
+      }
+      return;
+    }
+    searchByText(q);
+  }
+
+  searchBtn.onclick = runSearch;
+  searchInput.addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
+  searchInput.addEventListener("input", () => {
+    if (!searchInput.value.trim()) { searchSeq++; searchResults.innerHTML = ""; }
   });
 
   function groupBody(chainId) {
@@ -246,6 +369,7 @@
       const factory = getReadFactoryFor(chainId);
       const count = Number(await factory.tokenCount());
       if (count === 0) {
+        g.complete = true;
         body.innerHTML = '<p class="muted">No tokens launched on this network yet. <a href="launch.html?chain=' + chainId + '">Launch the first one</a>.</p>';
         return;
       }
@@ -264,6 +388,7 @@
           lastBlock: null, lastAt: null, scanned: false
         });
       }
+      g.complete = true; // the enumeration above is final for this group
       if (!g.tokens.length) {
         body.innerHTML = '<p class="muted">No tokens launched on this network yet. <a href="launch.html?chain=' + chainId + '">Launch the first one</a>.</p>';
         return;
