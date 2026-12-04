@@ -9,7 +9,7 @@
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261205i"></script>
-<script src="app.js?v=20261205c"></script>
+<script src="app.js?v=20261205d"></script>
 </head>
 <body>
 <header>
@@ -97,13 +97,45 @@ function renderProfile() {
   loadTokens();
 }
 
+async function claimProfileFees(btn) {
+  const chainId = Number(btn.getAttribute("data-chain"));
+  const tokenAddr = btn.getAttribute("data-token");
+  const statsEl = document.getElementById("tokenStats");
+  if (!account || !activeEip1193) {
+    if (statsEl) statsEl.textContent = "Connect your wallet first, then tap Claim fees again.";
+    document.getElementById("connect").click();
+    return;
+  }
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Claiming\u2026";
+  try {
+    await ensureWalletChainOn(activeEip1193, chainId);
+    const provider = new ethers.BrowserProvider(activeEip1193);
+    const s = await provider.getSigner();
+    const f = new ethers.Contract(factoryAddressFor(chainId), FACTORY_ABI, s);
+    const tx = await f.claimCreatorFees(tokenAddr);
+    await tx.wait();
+    if (statsEl) statsEl.textContent = "Fees claimed on " + getChain(chainId).name + ". Tx: " + tx.hash;
+  } catch (e) {
+    if (statsEl) statsEl.textContent = "Claim failed: " + (e.shortMessage || e.message);
+    btn.disabled = false;
+    btn.textContent = original;
+  } finally {
+    try { await ensureWalletChainOn(activeEip1193, getActiveChainId()); } catch (_) { /* best effort restore */ }
+    loadTokens();
+  }
+}
+
 async function loadTokens() {
   const listEl = document.getElementById("tokenList");
   const statsEl = document.getElementById("tokenStats");
   if (!listEl || !viewedAddress) return;
   const found = [];
   const networks = new Set();
-  for (const chainId of PADHAUS_CHAIN_ORDER) {
+  const scanChains = [...PADHAUS_CHAIN_ORDER];
+  if (!scanChains.includes(97) && factoryAddressFor(97)) scanChains.push(97); // a wallet's testnet launches still count on its own profile
+  for (const chainId of scanChains) {
     if (!factoryAddressFor(chainId)) continue;
     try {
       const factory = getReadFactoryFor(chainId);
@@ -113,24 +145,31 @@ async function loadTokens() {
         const curve = await factory.getCurve(addr);
         if (String(curve.creator).toLowerCase() !== viewedAddress) continue;
         const token = getReadTokenFor(addr, chainId);
-        const [name, symbol] = await Promise.all([token.name(), token.symbol()]);
-        found.push({ chainId, addr, name, symbol, metadataURI: curve.metadataURI });
+        const [name, symbol, fees] = await Promise.all([token.name(), token.symbol(), factory.creatorFees(addr)]);
+        found.push({ chainId, addr, name, symbol, metadataURI: curve.metadataURI, fees });
         networks.add(chainId);
       }
     } catch (_) { /* a failing network only skips its own launches */ }
   }
   if (!document.getElementById("tokenList")) return; // the view changed meanwhile
+  const totalFees = found.reduce((acc, t) => acc + t.fees, 0n);
   statsEl.textContent = found.length
-    ? found.length + (found.length === 1 ? " token" : " tokens") + " launched across " + networks.size + (networks.size === 1 ? " network" : " networks") + "."
+    ? "Deployed " + found.length + (found.length === 1 ? " time" : " times") + " \u2014 " + found.length + (found.length === 1 ? " token" : " tokens") + " launched across " + networks.size + (networks.size === 1 ? " network" : " networks") + "." + (totalFees > 0n ? " Creator fees are listed per token below." : "")
     : "No tokens launched from this wallet yet.";
   listEl.innerHTML = found.map((t) =>
     '<div class="card profile-token-row">' +
       '<div class="logo-slot" data-logo-slot="' + t.addr + '">' + tokenLogoPlaceholderHtml(t.symbol) + "</div>" +
       '<div class="card-title"><h3>' + esc(t.name) + ' <span class="muted">($' + esc(t.symbol) + ")</span></h3>" +
-      '<div class="mono">' + esc(t.addr) + '</div><p class="muted">' + esc(getChain(t.chainId).name) + "</p></div>" +
-      '<a href="token.html?address=' + t.addr + "&chain=" + t.chainId + '"><button class="secondary">Details / Trade</button></a>' +
+      '<div class="mono">' + esc(t.addr) + '</div><p class="muted">' + esc(getChain(t.chainId).name) + "</p>" +
+      (t.fees > 0n ? '<p class="muted">Creator fees unclaimed: ' + fmt(t.fees) + " " + esc(getChain(t.chainId).nativeSymbol) + "</p>" : "") + "</div>" +
+      '<span class="profile-row-actions">' +
+      (isOwn() && t.fees > 0n ? '<button class="claim-fees-btn" data-chain="' + t.chainId + '" data-token="' + t.addr + '">Claim fees</button> ' : "") +
+      '<a href="token.html?address=' + t.addr + "&chain=" + t.chainId + '"><button class="secondary">Details / Trade</button></a></span>' +
     "</div>"
   ).join("");
+  listEl.querySelectorAll(".claim-fees-btn").forEach((btn) => {
+    btn.onclick = () => claimProfileFees(btn);
+  });
   for (const t of found) {
     resolveTokenMetadata(t.addr, t.metadataURI).then((meta) => {
       if (!meta || !meta.image) return;

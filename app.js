@@ -21,6 +21,7 @@ const FACTORY_ABI = [
   "function quoteBuy(address, uint256) view returns (uint256 tokensOut, uint256 fee)",
   "function quoteSell(address, uint256) view returns (uint256 netOut, uint256 fee)",
   "function creatorFees(address) view returns (uint256)",
+  "function claimCreatorFees(address token)",
   "function communityFees(address) view returns (uint256)",
   "function buybackBalance(address) view returns (uint256)",
   "function executeBuyback(address token)",

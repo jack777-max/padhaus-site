@@ -8,7 +8,7 @@
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261205i"></script>
-<script src="app.js?v=20261205c"></script>
+<script src="app.js?v=20261205d"></script>
 </head>
 <body>
 <header>
@@ -48,10 +48,13 @@
       <tr><th>Community share</th><td id="communityShare">—</td></tr>
       <tr><th>Community wallet</th><td id="communityWallet" class="mono">—</td></tr>
       <tr><th>Buyback balance</th><td id="buybackBal">—</td></tr>
+      <tr><th>Creator fees accrued</th><td id="creatorFees">—</td></tr>
+      <tr><th>Community fees accrued</th><td id="communityFees">—</td></tr>
       <tr><th>My token balance</th><td id="myBal">— (connect wallet)</td></tr>
     </table>
     <p><button id="connect" class="secondary">Connect Wallet</button> <button id="disconnect" class="secondary" style="display:none">Disconnect</button> <span id="acct" class="muted"></span></p>
     <p><button id="buybackBtn" style="display:none" disabled>Execute buyback</button> <span class="muted">Spends the accrued buyback balance to buy this token and burn it. Anyone can trigger it.</span></p>
+    <p><button id="claimCreatorBtn" style="display:none">Claim creator fees</button> <button id="claimCommunityBtn" class="secondary" style="display:none">Claim community fees</button> <span class="muted">Trade fees accrue to the creator and the community wallet on every trade and can be claimed at any time.</span></p>
   </div>
   <div class="card">
     <h3>Price chart</h3>
@@ -94,8 +97,9 @@ let tokenCreator = null; // set by refresh() from the curve; the chart scan refi
 async function refresh() {
   const factory = getReadFactory();
   const token = getReadToken(tokenAddr);
-  const [name, symbol, price, curve, bbBalance] = await Promise.all([
-    token.name(), token.symbol(), factory.spotPrice(tokenAddr), factory.getCurve(tokenAddr), factory.buybackBalance(tokenAddr)
+  const [name, symbol, price, curve, bbBalance, cFees, mFees] = await Promise.all([
+    token.name(), token.symbol(), factory.spotPrice(tokenAddr), factory.getCurve(tokenAddr), factory.buybackBalance(tokenAddr),
+    factory.creatorFees(tokenAddr), factory.communityFees(tokenAddr)
   ]);
   document.getElementById("title").textContent = name + " ($" + symbol + ")";
   document.getElementById("addr").textContent = tokenAddr;
@@ -113,6 +117,16 @@ async function refresh() {
   const bbBtn = document.getElementById("buybackBtn");
   bbBtn.style.display = bbBalance > 0n ? "" : "none";
   bbBtn.disabled = !account;
+  document.getElementById("creatorFees").textContent = fmt(cFees) + " " + nativeSymbol();
+  document.getElementById("communityFees").textContent = fmt(mFees) + " " + nativeSymbol();
+  const isCreator = !!(account && curve.creator && account.toLowerCase() === String(curve.creator).toLowerCase());
+  const isCommunity = !!(account && Number(curve.communityBps) > 0 && curve.communityWallet && account.toLowerCase() === String(curve.communityWallet).toLowerCase());
+  const ccBtn = document.getElementById("claimCreatorBtn");
+  ccBtn.style.display = cFees > 0n && isCreator ? "" : "none";
+  ccBtn.textContent = "Claim creator fees (" + fmt(cFees) + " " + nativeSymbol() + ")";
+  const cmBtn = document.getElementById("claimCommunityBtn");
+  cmBtn.style.display = mFees > 0n && isCommunity ? "" : "none";
+  cmBtn.textContent = "Claim community fees (" + fmt(mFees) + " " + nativeSymbol() + ")";
   if (account) {
     document.getElementById("myBal").textContent = fmt(await token.balanceOf(account)) + " token";
   }
@@ -192,6 +206,8 @@ window.addEventListener("padhaus:disconnected", () => {
   document.getElementById("buyBtn").disabled = true;
   document.getElementById("sellBtn").disabled = true;
   document.getElementById("buybackBtn").disabled = true;
+  document.getElementById("claimCreatorBtn").style.display = "none";
+  document.getElementById("claimCommunityBtn").style.display = "none";
   document.getElementById("myBal").textContent = "— (connect wallet)";
   document.getElementById("status").textContent = "Wallet disconnected.";
 });
@@ -212,6 +228,32 @@ document.getElementById("buyBtn").onclick = async () => {
     status.textContent = "Buy successful. Tx: " + tx.hash;
     await refresh();
     loadChart();
+  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+};
+
+document.getElementById("claimCreatorBtn").onclick = async () => {
+  const status = document.getElementById("status");
+  try {
+    const factory = getWriteFactory(signer);
+    status.textContent = "Waiting for signature\u2026";
+    const tx = await factory.claimCreatorFees(tokenAddr);
+    status.textContent = "Sent: " + tx.hash + " \u2014 waiting for confirmation\u2026";
+    await tx.wait();
+    status.textContent = "Creator fees claimed. Tx: " + tx.hash;
+    await refresh();
+  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+};
+
+document.getElementById("claimCommunityBtn").onclick = async () => {
+  const status = document.getElementById("status");
+  try {
+    const factory = getWriteFactory(signer);
+    status.textContent = "Waiting for signature\u2026";
+    const tx = await factory.claimCommunityFees(tokenAddr);
+    status.textContent = "Sent: " + tx.hash + " \u2014 waiting for confirmation\u2026";
+    await tx.wait();
+    status.textContent = "Community fees claimed. Tx: " + tx.hash;
+    await refresh();
   } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
 };
 
