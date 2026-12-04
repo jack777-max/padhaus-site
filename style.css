@@ -111,6 +111,14 @@ a { color: var(--accent); }
 .launch-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .launch-actions #launch { margin-left: auto; }
 
+/* ---------- price chart + recent trades ---------- */
+.price-chart { width: 100%; height: auto; display: block; }
+.price-chart .axis-label { fill: var(--muted); font-size: 11px; }
+.trades-scroll { overflow-x: auto; }
+.trade-buy { color: #3fb950; font-weight: 700; }
+.trade-sell { color: var(--error-text); font-weight: 700; }
+.badge-dev { border-color: #3fb950; color: #3fb950; font-size: .62rem; padding: .05rem .4rem; margin-left: .35rem; vertical-align: middle; }
+
 /* ---------- deployer profiles ---------- */
 .creator-chip { display: inline-flex; align-items: center; gap: .45rem; color: var(--text); text-decoration: none; font-weight: 600; margin-top: .25rem; }
 .creator-chip:hover { color: var(--accent); }
