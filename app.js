@@ -431,9 +431,65 @@ function initThemeUI() {
   };
 }
 
+function shortWalletAddress(account) {
+  return account ? account.slice(0, 6) + "\u2026" + account.slice(-4) : "";
+}
+
+function paintHeaderWallet(account) {
+  document.querySelectorAll("#connect, #headerConnect").forEach((btn) => {
+    btn.textContent = account ? shortWalletAddress(account) : "Connect Wallet";
+    btn.title = account || "Connect wallet";
+  });
+}
+
+/* Pons-style wallet control in the top right header. Pages that already
+ * have their own connect/disconnect buttons keep them, with all of their
+ * page-specific handlers and state, and those exact elements are moved
+ * into the header. Pages without one get a shared header control. */
+function initHeaderWallet() {
+  const right = document.querySelector(".header-right");
+  if (!right) return;
+  const connect = document.getElementById("connect");
+  const disconnect = document.getElementById("disconnect");
+  if (connect) {
+    connect.classList.add("header-wallet-btn");
+    connect.classList.remove("secondary");
+    right.appendChild(connect);
+    if (disconnect) {
+      disconnect.classList.add("header-wallet-btn", "header-wallet-disconnect");
+      right.appendChild(disconnect);
+    }
+  } else if (!document.getElementById("headerConnect")) {
+    const headerConnect = document.createElement("button");
+    headerConnect.id = "headerConnect";
+    headerConnect.type = "button";
+    headerConnect.className = "header-wallet-btn";
+    headerConnect.textContent = "Connect Wallet";
+    headerConnect.onclick = async () => {
+      try { await connectWallet(); }
+      catch (e) {
+        headerConnect.textContent = "Connect failed";
+        headerConnect.title = e.message || "Connection failed";
+        setTimeout(() => paintHeaderWallet(null), 2500);
+      }
+    };
+    const headerDisconnect = document.createElement("button");
+    headerDisconnect.id = "headerDisconnect";
+    headerDisconnect.type = "button";
+    headerDisconnect.className = "header-wallet-btn header-wallet-disconnect secondary";
+    headerDisconnect.textContent = "Disconnect";
+    headerDisconnect.style.display = "none";
+    headerDisconnect.onclick = async () => { await disconnectWallet(); };
+    right.appendChild(headerConnect);
+    right.appendChild(headerDisconnect);
+  }
+  paintHeaderWallet(null);
+}
+
 function initChainUI() {
   applyChainAccent();
   initThemeUI();
+  initHeaderWallet();
   const select = document.getElementById("chainSwitcher");
   if (select) {
     select.innerHTML = "";
@@ -995,3 +1051,13 @@ function refreshProfileNav(account) {
 }
 window.addEventListener("padhaus:connected", (e) => refreshProfileNav(e.detail && e.detail.account));
 window.addEventListener("padhaus:disconnected", () => refreshProfileNav(null));
+window.addEventListener("padhaus:connected", (e) => {
+  paintHeaderWallet(e.detail && e.detail.account);
+  const headerDisconnect = document.getElementById("headerDisconnect");
+  if (headerDisconnect) headerDisconnect.style.display = "";
+});
+window.addEventListener("padhaus:disconnected", () => {
+  paintHeaderWallet(null);
+  const headerDisconnect = document.getElementById("headerDisconnect");
+  if (headerDisconnect) headerDisconnect.style.display = "none";
+});

@@ -45,6 +45,12 @@ nav a:hover { color: var(--text); }
 .header-right { margin-left: auto; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 .chain-switcher { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px; padding: .45rem .6rem; font-weight: 600; font-size: .88rem; cursor: pointer; max-width: 100%; }
 .chain-switcher:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.header-wallet-btn { padding: .45rem .8rem; font-size: .88rem; line-height: 1.2; white-space: nowrap; }
+.header-wallet-disconnect { padding: .45rem .7rem; }
+@media (max-width: 640px) {
+  header { padding: .85rem 1rem; }
+  .header-right { justify-content: flex-end; }
+}
 
 /* ---------- badges ---------- */
 .badge { display: inline-block; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; padding: .2rem .7rem; font-size: .78rem; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; white-space: nowrap; }
