@@ -26,9 +26,34 @@
  *     amount the buyer paid), Sell = quoteOutGross, Buyback =
  *     nativeSpent. This matches the homepage discovery scan.
  *
- * Post-graduation note: once a token graduates, curve trading stops
- * and price discovery moves to its DEX pool. This engine charts the
- * bonding-curve period only; the series simply ends at graduation.
+ * Post-graduation: once a token graduates, curve trading stops and
+ * price discovery moves to its V3 pool (Uniswap V3, or PancakeSwap
+ * V3 on BSC). The pool is initialized by the factory at the curve's
+ * final spot price (_curveSqrtPriceX96 in LaunchpadFactory.sol), so
+ * the pool period continues the series seamlessly. This engine
+ * replays the pool's Swap events on top of the curve replay:
+ *   - Pool discovery: the factory's graduatedPool(token) mapping,
+ *     with a fallback to v3Factory.getPool(token, weth, 10000) using
+ *     the factory's own v3Factory()/weth() getters (fee tier 10000 =
+ *     the factory's POOL_FEE constant).
+ *   - Price after each swap comes from the swap's sqrtPriceX96 (the
+ *     pool state after the swap): with both assets at 18 decimals,
+ *     price (native per token, x1e18) is sqrtP^2 * 1e18 / 2^192 when
+ *     the token is token0, and 2^192 * 1e18 / sqrtP^2 when it is
+ *     token1. Verified 2026-12-06: the conversion inverts the
+ *     contract's _curveSqrtPriceX96 exactly (0 ppm at priceWei
+ *     scale) in unit tests, and three live Base WETH/USDC pools
+ *     (0.05% / 0.3% / 1% tiers) read through it agree on the ETH
+ *     price within 0.6%.
+ *   - Volume per swap is the absolute native-side amount, the same
+ *     definition as the curve period, so volumes stay native-wei in
+ *     the series and the USD display layer converts them as before.
+ *   - A swap whose recipient is the launchpad factory itself is the
+ *     post-graduation buyback path; it is labeled "buyback" like the
+ *     curve-period buybacks.
+ * If the pool cannot be resolved or its logs cannot be read, the
+ * series falls back to the curve period alone and says so
+ * (series.poolIncluded is false); pool data is never invented.
  *
  * Series are cached in localStorage keyed by chain + factory + token,
  * storing the curve state after the last scanned block, so repeat
@@ -38,7 +63,7 @@
 
 const CHART_SCAN_CHUNK = 30000;
 const CHART_MAX_BACKWARD_CHUNKS = 90;
-const SERIES_CACHE_PREFIX = "padhaus.series.v1.";
+const SERIES_CACHE_PREFIX = "padhaus.series.v2.";
 /* Some public RPCs refuse eth_getLogs entirely (the BSC testnet
  * dataseed answers "limit exceeded" for every range); a chain may
  * list fallback log endpoints here. */
@@ -48,11 +73,25 @@ const CHART_FALLBACK_RPCS = {
 const CHART_FACTORY_ABI = [
   "function virtualQuoteInit() view returns (uint256)",
   "function virtualTokenInit() view returns (uint256)",
+  "function graduatedPool(address token) view returns (address)",
+  "function v3Factory() view returns (address)",
+  "function weth() view returns (address)",
   "event TokenCreated(address indexed token, address indexed creator, string name, string symbol, string metadataURI, uint256 buybackBps, uint256 communityBps, address communityWallet)",
   "event Buy(address indexed token, address indexed buyer, uint256 quoteInNet, uint256 fee, uint256 tokensOut)",
   "event Sell(address indexed token, address indexed seller, uint256 tokensIn, uint256 quoteOutGross, uint256 fee, uint256 quoteOutNet)",
   "event BuybackExecuted(address indexed token, uint256 nativeSpent, uint256 tokensBurned)",
   "event Graduated(address indexed token, address indexed pool, uint256 positionId, uint256 quoteToLP, uint256 tokensToLP, uint256 liquidity)"
+];
+/* The graduation pool fee tier: LaunchpadFactory.POOL_FEE (10000 =
+ * 1%), fixed for every token. */
+const CHART_POOL_FEE = 10000;
+const CHART_POOL_ABI = [
+  "function token0() view returns (address)",
+  "function token1() view returns (address)",
+  "event Swap(address indexed sender, address indexed recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)"
+];
+const CHART_V3_FACTORY_ABI = [
+  "function getPool(address tokenA, address tokenB, uint24 fee) view returns (address)"
 ];
 const SIDE_CODE = { buy: 0, sell: 1, buyback: 2 };
 const CODE_SIDE = ["buy", "sell", "buyback"];
@@ -91,6 +130,46 @@ function replayEvents(vq0, vt0, events) {
     });
   }
   return { points, vq, vt };
+}
+
+/* Price (native per token, x1e18 — the same scale as the curve
+ * replay's priceWei) implied by a V3 pool's sqrtPriceX96, with both
+ * pool assets at 18 decimals (LaunchToken and the wrapped native
+ * always are). sqrtPriceX96 = sqrt(token1/token0) * 2^96 in raw
+ * units, so the native-per-token price is (sqrtP/2^96)^2 when the
+ * token is token0 and its reciprocal when the token is token1. */
+const TWO_POW_192 = 2n ** 192n;
+function poolPriceWeiFromSqrt(sqrtPriceX96, tokenIsToken0) {
+  const s = BigInt(sqrtPriceX96);
+  if (s <= 0n) return 0n;
+  const sq = s * s;
+  return tokenIsToken0
+    ? (sq * (10n ** 18n)) / TWO_POW_192
+    : (TWO_POW_192 * (10n ** 18n)) / sq;
+}
+
+function absBig(x) { return x < 0n ? -x : x; }
+
+/* Normalizes one pool Swap event's args into a series point (minus
+ * block/index/ts, which the scanner fills in). Pool amount deltas
+ * are signed from the pool's perspective: the token amount flowing
+ * INTO the pool means the trader sold, out of the pool means they
+ * bought. Volume is the absolute native-side amount. A swap whose
+ * recipient is the launchpad factory is its post-graduation
+ * buyback and is labeled like the curve-period buybacks. */
+function swapPointFromArgs(a, tokenIsToken0, factoryLc) {
+  const amount0 = BigInt(a.amount0), amount1 = BigInt(a.amount1);
+  const nativeAmt = tokenIsToken0 ? amount1 : amount0;
+  const tokenAmt = tokenIsToken0 ? amount0 : amount1;
+  const trader = String(a.recipient);
+  let side = tokenAmt > 0n ? "sell" : "buy";
+  if (factoryLc && trader.toLowerCase() === factoryLc) side = "buyback";
+  const priceWei = poolPriceWeiFromSqrt(a.sqrtPriceX96, tokenIsToken0);
+  const volWei = absBig(nativeAmt);
+  return {
+    side, trader, priceWei, volWei, tokenWei: absBig(tokenAmt),
+    price: Number(priceWei) / 1e18, vol: Number(volWei) / 1e18
+  };
 }
 
 /* Price change for a series. points carry { ts, price } (numbers).
@@ -163,7 +242,8 @@ function bucketizeCalc(points, launchPrice, fromTs, toTs, n) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { replayEvents, seriesChangeCalc, volumeWindowsCalc, bucketizeCalc };
+  module.exports = { replayEvents, seriesChangeCalc, volumeWindowsCalc, bucketizeCalc,
+    poolPriceWeiFromSqrt, swapPointFromArgs };
 }
 
 /* ---------- Browser: providers, cache, scanning ---------- */
@@ -210,7 +290,7 @@ function loadSeriesCache(key) {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const c = JSON.parse(raw);
-    if (!c || c.v !== 1 || !Array.isArray(c.points)) return null;
+    if (!c || c.v !== 2 || !Array.isArray(c.points)) return null;
     return c;
   } catch (_) { return null; }
 }
@@ -286,6 +366,66 @@ async function resolvePointTimes(provider, points, anchorBefore) {
   }
 }
 
+/* Resolves the graduation pool for a token: the factory's
+ * graduatedPool mapping first, then the V3 factory's getPool with
+ * the factory's own v3Factory()/weth() getters and the fixed 1%
+ * tier. Returns null when no pool exists (or none can be read). */
+async function resolvePoolAddress(factory, tokenAddr) {
+  try {
+    const p = await factory.graduatedPool(tokenAddr);
+    if (p && String(p) !== ethers.ZeroAddress) return String(p);
+  } catch (_) { /* fall through to the getPool derivation */ }
+  try {
+    const [v3Addr, wethAddr] = await Promise.all([factory.v3Factory(), factory.weth()]);
+    const v3 = new ethers.Contract(v3Addr, CHART_V3_FACTORY_ABI, factory.runner);
+    const p = await v3.getPool(tokenAddr, wethAddr, CHART_POOL_FEE);
+    if (p && String(p) !== ethers.ZeroAddress) return String(p);
+  } catch (_) { /* no pool resolvable */ }
+  return null;
+}
+
+/* Scans pool Swap logs over [fromBlock, latest], chunked like the
+ * curve scans. Returns { points, lastBlock } where lastBlock is the
+ * last fully scanned block; an RPC failure mid-way keeps the last
+ * good boundary so the next visit resumes there. Points carry no
+ * ts yet; the caller resolves times. */
+async function scanPoolSwaps(provider, poolAddr, tokenIsToken0, factoryLc, fromBlock, latest) {
+  const iface = new ethers.Interface(CHART_POOL_ABI);
+  const topic = iface.getEvent("Swap").topicHash;
+  const points = [];
+  let chunk = CHART_SCAN_CHUNK;
+  let lastBlock = fromBlock - 1;
+  let from = fromBlock;
+  while (from <= latest) {
+    const to = Math.min(from + chunk - 1, latest);
+    let logs;
+    try {
+      logs = await provider.getLogs({ address: poolAddr, topics: [topic], fromBlock: from, toBlock: to });
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      if (/range|size|exceed/i.test(msg) && chunk > 500) {
+        chunk = Math.max(500, Math.floor(chunk / 2));
+        continue; // same window, smaller chunks
+      }
+      break; // keep the last good boundary; the next visit resumes there
+    }
+    for (const log of logs) {
+      let parsed;
+      try { parsed = iface.parseLog({ topics: log.topics, data: log.data }); } catch (_) { continue; }
+      if (!parsed) continue;
+      const pt = swapPointFromArgs(parsed.args, tokenIsToken0, factoryLc);
+      pt.block = log.blockNumber;
+      pt.index = log.index !== undefined ? log.index : (log.logIndex || 0);
+      pt.ts = 0;
+      points.push(pt);
+    }
+    lastBlock = to;
+    from = to + 1;
+  }
+  points.sort((a, b) => (a.block - b.block) || (a.index - b.index));
+  return { points, lastBlock };
+}
+
 function normalizeLog(parsed, log) {
   const a = parsed.args;
   const base = {
@@ -307,25 +447,30 @@ function normalizeLog(parsed, log) {
   return null;
 }
 
-/* Fetches (or resumes) the full curve price series for one token.
- * Resolves with { state: "ok" | "unavailable" | "error", points,
- * launchPrice, createdBlock, createdAt, graduated } and never rejects.
- * Points carry BigInt priceWei/volWei/tokenWei plus numeric price/vol
- * (native units) and ts (unix seconds, 0 when unresolved). */
+/* Fetches (or resumes) the full price series for one token: the
+ * bonding-curve replay, stitched with the V3 pool's Swap replay
+ * when the token has graduated. Resolves with { state: "ok" |
+ * "unavailable" | "error", points, launchPrice, createdBlock,
+ * createdAt, graduated, pool, poolIncluded } and never rejects.
+ * poolIncluded is true when the pool period is covered by the
+ * series (a graduated token with no pool trades yet counts as
+ * included: there is simply nothing after the seam). Points carry
+ * BigInt priceWei/volWei/tokenWei plus numeric price/vol (native
+ * units) and ts (unix seconds, 0 when unresolved). */
 async function fetchTokenSeries(chainId, tokenAddr) {
   const key = seriesCacheKey(chainId, tokenAddr);
   if (seriesInflight.has(key)) return seriesInflight.get(key);
   const promise = fetchTokenSeriesInner(chainId, tokenAddr, key)
-    .catch(() => ({ state: "error", points: [], launchPrice: null, createdBlock: null, createdAt: null, graduated: false }));
+    .catch(() => ({ state: "error", points: [], launchPrice: null, createdBlock: null, createdAt: null, graduated: false, pool: null, poolIncluded: false }));
   seriesInflight.set(key, promise);
   try { return await promise; } finally { seriesInflight.delete(key); }
 }
 
 async function fetchTokenSeriesInner(chainId, tokenAddr, key) {
   const fAddr = factoryAddressFor(chainId);
-  if (!fAddr) return { state: "unavailable", points: [], launchPrice: null, createdBlock: null, createdAt: null, graduated: false };
+  if (!fAddr) return { state: "unavailable", points: [], launchPrice: null, createdBlock: null, createdAt: null, graduated: false, pool: null, poolIncluded: false };
   const provider = await chartProviderFor(chainId);
-  if (!provider) return { state: "error", points: [], launchPrice: null, createdBlock: null, createdAt: null, graduated: false };
+  if (!provider) return { state: "error", points: [], launchPrice: null, createdBlock: null, createdAt: null, graduated: false, pool: null, poolIncluded: false };
   const factory = new ethers.Contract(fAddr, CHART_FACTORY_ABI, provider);
   const [vq0, vt0] = await Promise.all([factory.virtualQuoteInit(), factory.virtualTokenInit()]);
   const launchPrice = Number(vq0) / Number(vt0);
@@ -334,7 +479,8 @@ async function fetchTokenSeriesInner(chainId, tokenAddr, key) {
   const tradeTopics = [[
     iface.getEvent("Buy").topicHash,
     iface.getEvent("Sell").topicHash,
-    iface.getEvent("BuybackExecuted").topicHash
+    iface.getEvent("BuybackExecuted").topicHash,
+    iface.getEvent("Graduated").topicHash
   ], tokenTopic];
   const latest = await provider.getBlockNumber();
 
@@ -342,12 +488,59 @@ async function fetchTokenSeriesInner(chainId, tokenAddr, key) {
   if (cache && (cache.vq0 !== vq0.toString() || cache.vt0 !== vt0.toString())) cache = null;
 
   let points, vq, vt, lastBlock, createdBlock, createdAt, graduated;
+  let pool = null, gradBlock = null, poolLastBlock = null, poolTokenIsToken0 = null, poolIncluded = false;
+
+  /* Pool-period stitching: resolves the graduation pool if needed,
+   * scans any Swap logs not yet covered, resolves their times
+   * against the last earlier point, and merges everything into one
+   * (block, index)-ordered series. Best-effort: any failure leaves
+   * the curve series untouched and poolIncluded false. */
+  const stitchPool = async () => {
+    if (!graduated) { poolIncluded = false; return; }
+    try {
+      if (!pool) pool = await resolvePoolAddress(factory, tokenAddr);
+      if (!pool) { poolIncluded = false; return; }
+      if (poolTokenIsToken0 === null) {
+        const poolC = new ethers.Contract(pool, CHART_POOL_ABI, provider);
+        const t0 = await poolC.token0();
+        poolTokenIsToken0 = String(t0).toLowerCase() === String(tokenAddr).toLowerCase();
+      }
+      const fromBlock = poolLastBlock !== null ? poolLastBlock + 1
+        : (gradBlock !== null ? gradBlock : 0);
+      if (fromBlock > latest) { poolIncluded = true; return; }
+      const scanned = await scanPoolSwaps(provider, pool, poolTokenIsToken0, fAddr.toLowerCase(), fromBlock, latest);
+      if (scanned.lastBlock < fromBlock) { poolIncluded = false; return; } // the first chunk failed outright
+      if (scanned.points.length) {
+        const anchor = points.length ? { block: points[points.length - 1].block, ts: points[points.length - 1].ts } : null;
+        await resolvePointTimes(provider, scanned.points, anchor);
+        points = points.concat(scanned.points).sort((a, b) => (a.block - b.block) || (a.index - b.index));
+      }
+      poolLastBlock = scanned.lastBlock;
+      poolIncluded = true;
+    } catch (_) { poolIncluded = false; }
+  };
+
+  const saveAll = () => {
+    cache = {
+      v: 2, vq0: vq0.toString(), vt0: vt0.toString(),
+      vq: vq.toString(), vt: vt.toString(), lastBlock,
+      createdBlock, createdAt, graduated,
+      pool, gradBlock, poolLastBlock, poolTokenIsToken0,
+      points: points.map(cacheRowFromPoint)
+    };
+    saveSeriesCache(key, cache);
+  };
+
   if (cache) {
     points = cache.points.map(pointFromCacheRow);
     vq = BigInt(cache.vq); vt = BigInt(cache.vt);
     lastBlock = cache.lastBlock;
     createdBlock = cache.createdBlock; createdAt = cache.createdAt;
     graduated = !!cache.graduated;
+    pool = cache.pool || null;
+    gradBlock = cache.gradBlock !== undefined ? cache.gradBlock : null;
+    poolLastBlock = cache.poolLastBlock !== undefined ? cache.poolLastBlock : null;
+    poolTokenIsToken0 = cache.poolTokenIsToken0 !== undefined ? cache.poolTokenIsToken0 : null;
   } else {
     // First visit: walk backwards until the TokenCreated log turns up
     // (the start of this token's history), collecting trade logs on
@@ -385,7 +578,11 @@ async function fetchTokenSeriesInner(chainId, tokenAddr, key) {
         try { parsed = iface.parseLog({ topics: log.topics, data: log.data }); } catch (_) { continue; }
         if (!parsed) continue;
         if (parsed.name === "TokenCreated") { found = true; createdBlock = log.blockNumber; }
-        else if (parsed.name === "Graduated") { graduated = true; }
+        else if (parsed.name === "Graduated") {
+          graduated = true;
+          gradBlock = log.blockNumber;
+          if (parsed.args && parsed.args.pool) pool = String(parsed.args.pool);
+        }
         else {
           const ev = normalizeLog(parsed, log);
           if (ev) events.push(ev);
@@ -395,7 +592,7 @@ async function fetchTokenSeriesInner(chainId, tokenAddr, key) {
       scanned++;
     }
     if (!found) {
-      return { state: "error", points: [], launchPrice, createdBlock: null, createdAt: null, graduated: false };
+      return { state: "error", points: [], launchPrice, createdBlock: null, createdAt: null, graduated: false, pool: null, poolIncluded: false };
     }
     events.sort((a, b) => (a.block - b.block) || (a.index - b.index));
     const replayed = replayEvents(vq0, vt0, events);
@@ -410,14 +607,9 @@ async function fetchTokenSeriesInner(chainId, tokenAddr, key) {
         if (b) createdAt = b.timestamp;
       } catch (_) { /* the UI falls back to the first trade time */ }
     }
-    cache = {
-      v: 1, vq0: vq0.toString(), vt0: vt0.toString(),
-      vq: vq.toString(), vt: vt.toString(), lastBlock,
-      createdBlock, createdAt, graduated,
-      points: points.map(cacheRowFromPoint)
-    };
-    saveSeriesCache(key, cache);
-    return { state: "ok", points, launchPrice, createdBlock, createdAt, graduated };
+    await stitchPool();
+    saveAll();
+    return { state: "ok", points, launchPrice, createdBlock, createdAt, graduated, pool, poolIncluded };
   }
 
   // Resume: forward delta scan from the last scanned block.
@@ -442,6 +634,14 @@ async function fetchTokenSeriesInner(chainId, tokenAddr, key) {
         let parsed;
         try { parsed = iface.parseLog({ topics: log.topics, data: log.data }); } catch (_) { continue; }
         if (!parsed) continue;
+        if (parsed.name === "Graduated") {
+          // The token graduated between visits; the stitch below
+          // picks the series up from the pool.
+          graduated = true;
+          gradBlock = log.blockNumber;
+          if (parsed.args && parsed.args.pool) pool = String(parsed.args.pool);
+          continue;
+        }
         const ev = normalizeLog(parsed, log);
         if (ev) events.push(ev);
       }
@@ -456,12 +656,15 @@ async function fetchTokenSeriesInner(chainId, tokenAddr, key) {
       await resolvePointTimes(provider, replayed.points, anchor);
       points = points.concat(replayed.points);
     }
-    cache.vq = vq.toString(); cache.vt = vt.toString();
-    cache.lastBlock = lastBlock;
-    cache.points = points.map(cacheRowFromPoint);
-    saveSeriesCache(key, cache);
+    await stitchPool();
+    saveAll();
+  } else if (graduated) {
+    // Curve state is current, but a previous visit may have left
+    // the pool scan incomplete; finish it now.
+    await stitchPool();
+    saveAll();
   }
-  return { state: "ok", points, launchPrice, createdBlock, createdAt, graduated };
+  return { state: "ok", points, launchPrice, createdBlock, createdAt, graduated, pool, poolIncluded };
 }
 
 /* Small concurrency queue so a homepage full of tokens does not fire

@@ -10,7 +10,7 @@
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261206a"></script>
 <script src="app.js?v=20261206d"></script>
-<script src="charts.js?v=20261206b"></script>
+<script src="charts.js?v=20261206c"></script>
 </head>
 <body>
 <header>
@@ -341,7 +341,9 @@ document.getElementById("sellBtn").onclick = async () => {
 /* ---------- Price chart + volume + recent trades ----------
  * The series comes from charts.js: the token's Buy / Sell /
  * BuybackExecuted events replayed against the factory's bonding
- * curve, giving the exact spot price after every trade. The chart
+ * curve, giving the exact spot price after every trade; after
+ * graduation the pool's Swap events continue the same series (the
+ * pool starts exactly at the curve's final price). The chart
  * draws that series as an accent area line with volume bars in the
  * same time buckets underneath; the header shows the current price
  * and its change (24h, or since launch for tokens younger than
@@ -471,7 +473,9 @@ async function loadChart() {
     }
     chartSeries = series;
     if (series.graduated && note) {
-      note.textContent += " This token has graduated to a DEX pool; the chart shows its bonding-curve history.";
+      note.textContent += series.poolIncluded
+        ? " This token has graduated; the chart continues with its DEX pool history."
+        : " This token has graduated to a DEX pool; the chart shows its bonding-curve history.";
     }
     renderChart();
   } catch (_) {
