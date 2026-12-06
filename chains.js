@@ -20,13 +20,11 @@
  *                                yet: the stake page shows a clean
  *                                "not live yet" state.
  *   stakingTokenAddress string|null
- *                                The token staked on this chain (the real
- *                                $PHAUS on mainnet later; a mock token on
- *                                testnet).
- *   nativeSymbol   string        Native coin symbol (ETH, BNB, tBNB, …).
+ *                                The token staked on this chain ($PHAUS,
+ *                                once it launches).
+ *   nativeSymbol   string        Native coin symbol (ETH, BNB, …).
  *   nativeName     string        Native coin name (for wallet_addEthereumChain).
  *   explorerUrl    string|null   Block explorer (null if not yet verified).
- *   testnet        boolean       true = test network (not real money).
  *   accent         string        Brand accent for this chain: app.js sets
  *                                it as the --accent CSS variable while the
  *                                chain is active (Robinhood lime, BSC gold,
@@ -40,28 +38,6 @@
  * in the chains/ folder at the project root — see chains/README.md.
  */
 const PADHAUS_CHAINS = {
-  // Testnet sandbox. NOT in PADHAUS_CHAIN_ORDER, so it never appears in
-  // the network switcher or the homepage groups (Ahmad's order 2026-12-05:
-  // mainnet-only presentation for the public intro). Still reachable via
-  // ?chain=97 links for deployers who want a free trial launch first.
-  // Factory address = the LIVE deployment in deployment-testnet.json; app.js
-  // still reads that file and uses its address as an override for this chain
-  // when the file's chainId matches, so a testnet redeploy needs no edit here.
-  97: {
-    chainId: 97,
-    accent: "#f0b90b",
-    accentLight: "#a87b05",
-    accentText: "#111111",
-    name: "Binance Smart Chain Testnet",
-    rpcUrl: "https://data-seed-prebsc-1-s1.binance.org:8545",
-    factoryAddress: "0xc02FbE0BEBdD351EC5bb0d72921F7c6C62af454B",
-    stakingAddress: "0x8ff0Fe150384e2D4de168195be21A339820fd9D6",
-    stakingTokenAddress: "0xa035506320833493D85bAE3B5AAa4620a44E51B2",
-    nativeSymbol: "tBNB",
-    nativeName: "Test BNB",
-    explorerUrl: "https://testnet.bscscan.com",
-    testnet: true
-  },
   // OFFICIAL factory deployed 2026-11-25 from the official deployer wallet
   // (see deployment-robinhood-chain.json). Registered here on Ahmad's order
   // 2026-11-25 01:30 WIB but NOT published yet — this file only goes live
@@ -79,7 +55,6 @@ const PADHAUS_CHAINS = {
     nativeSymbol: "ETH",
     nativeName: "Ether",
     explorerUrl: "https://robinhoodchain.blockscout.com",
-    testnet: false
   },
   // Preset — not deployed yet (factoryAddress null).
   56: {
@@ -95,7 +70,6 @@ const PADHAUS_CHAINS = {
     nativeSymbol: "BNB",
     nativeName: "BNB",
     explorerUrl: "https://bscscan.com",
-    testnet: false
   },
   // Preset — not deployed yet (factoryAddress null). The graduation router
   // for this chain is still TODO-VERIFY (see chains/base.json).
@@ -112,7 +86,6 @@ const PADHAUS_CHAINS = {
     nativeSymbol: "ETH",
     nativeName: "Ether",
     explorerUrl: "https://basescan.org",
-    testnet: false
   }
 };
 
@@ -122,9 +95,7 @@ const PADHAUS_CHAIN_ORDER = [4663, 56, 8453];
 /* Active chain when the user has never picked one. */
 const PADHAUS_DEFAULT_CHAIN_ID = 4663;
 
-/* Tokens hidden from the site's listings (internal test tokens). They still
- * exist on-chain; the web simply never displays them. Keys are chain ids,
- * values are lowercase token addresses. */
-const PADHAUS_HIDDEN_TOKENS = {
-  97: ["0x0b33c280a570b5f1897839b0be2daefafad2841e"]
-};
+/* Tokens hidden from the site's listings. They still exist on-chain;
+ * the web simply never displays them. Keys are chain ids, values are
+ * lowercase token addresses. */
+const PADHAUS_HIDDEN_TOKENS = {};

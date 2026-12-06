@@ -8,8 +8,8 @@
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261206a"></script>
-<script src="app.js?v=20261207a"></script>
+<script src="chains.js?v=20261207a"></script>
+<script src="app.js?v=20261207b"></script>
 </head>
 <body>
 <header>
@@ -130,7 +130,7 @@ document.getElementById("connect").onclick = async () => {
     document.getElementById("disconnect").style.display = "";
     if (isStakingLive()) setWriteEnabled(true);
     await refresh();
-  } catch (e) { document.getElementById("status").textContent = "Failed: " + e.message; }
+  } catch (e) { document.getElementById("status").textContent = "Failed: " + friendlyErrorMessage(e); }
 };
 document.getElementById("disconnect").onclick = async () => { await disconnectWallet(); };
 /* Adopt a connection restored silently on page load (or started from
@@ -179,7 +179,7 @@ document.getElementById("stakeBtn").onclick = async () => {
     await tx.wait();
     status.textContent = "Staked. Tx: " + tx.hash;
     await refresh();
-  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+  } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
 };
 
 document.getElementById("unstakeBtn").onclick = async () => {
@@ -195,7 +195,7 @@ document.getElementById("unstakeBtn").onclick = async () => {
     await tx.wait();
     status.textContent = "Unstaked. Tx: " + tx.hash;
     await refresh();
-  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+  } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
 };
 
 document.getElementById("claimBtn").onclick = async () => {
@@ -209,7 +209,7 @@ document.getElementById("claimBtn").onclick = async () => {
     await tx.wait();
     status.textContent = "Rewards claimed. Tx: " + tx.hash;
     await refresh();
-  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+  } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
 };
 </script>
 </body>

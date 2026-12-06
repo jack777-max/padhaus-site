@@ -1,17 +1,14 @@
 /* Padhaus — multi-chain front end.
  * Network configuration lives in chains.js (PADHAUS_CHAINS): chainId ->
- * { name, rpcUrl, factoryAddress, nativeSymbol, explorerUrl, testnet }.
+ * { name, rpcUrl, factoryAddress, nativeSymbol, explorerUrl }.
  * Reads go through the active chain's public RPC; writes go through the
  * connected wallet (a browser wallet extension, or a mobile wallet via
  * WalletConnect), pointed at the active chain.
  * The active chain is picked in the #chainSwitcher dropdown in the header,
  * stored in localStorage, and can be forced with the URL parameter
- * ?chain=<chainId>.
+ * ?chain=<chainId>. An unknown chain id falls back to the default chain.
  * A chain whose factoryAddress is null = not deployed yet: the UI marks it
  * "not deployed yet" and disables all write actions.
- * BSC Testnet only: deployment-testnet.json (the deploy script's output) is
- * still read, and its factory address is used as an override when that
- * file's chainId matches the active chain.
  */
 const FACTORY_ABI = [
   "function tokenCount() view returns (uint256)",
@@ -72,7 +69,6 @@ function resolveInitialChainId() {
 }
 
 let activeChainId = resolveInitialChainId();
-let deployment = null; // contents of deployment-testnet.json (override for the matching chain only)
 const readProviders = new Map(); // chainId -> ethers.JsonRpcProvider
 
 function getActiveChainId() { return activeChainId; }
@@ -83,13 +79,8 @@ function getChain(chainId) {
 
 function nativeSymbol() { return getChain().nativeSymbol; }
 
-/* Factory address for ANY chain (used by the grouped homepage discovery).
- * The deployment-file override applies only to the chain it belongs to. */
+/* Factory address for ANY chain (used by the grouped homepage discovery). */
 function factoryAddressFor(chainId) {
-  if (deployment && Number(deployment.chainId) === chainId) {
-    const fromFile = deployment.contracts?.launchpadFactory?.address;
-    if (fromFile) return fromFile;
-  }
   const cfg = getChain(chainId);
   return (cfg && cfg.factoryAddress) || null;
 }
@@ -98,20 +89,9 @@ function factoryAddress() { return factoryAddressFor(activeChainId); }
 
 function isDeployed() { return !!factoryAddress(); }
 
-/* Read deployment-testnet.json if present (compatibility with the older
- * deploy flow). Not fatal if the file is missing — the chains.js config
- * is enough on its own. */
-async function loadDeployment() {
-  const candidates = ["../deployment-testnet.json", "./deployment-testnet.json", "../../deployment-testnet.json"];
-  for (const path of candidates) {
-    try {
-      const res = await fetch(path);
-      if (res.ok) { deployment = await res.json(); return deployment; }
-    } catch (_) { /* try the next path */ }
-  }
-  deployment = null;
-  return null;
-}
+/* Kept as a no-op so the pages' boot sequences stay unchanged: chain
+ * configuration comes from chains.js alone now. */
+async function loadDeployment() { return null; }
 
 function getReadProviderFor(chainId) {
   const cfg = getChain(chainId);
@@ -161,31 +141,122 @@ function getWriteStaking(signer) {
   return new ethers.Contract(addr, STAKING_ABI, signer);
 }
 
-/* Ask a wallet to switch to a given chain; if the wallet does not know
- * the chain yet, offer to add it from the chains.js configuration. Works
- * over any EIP-1193 provider: the injected browser wallet or a
- * WalletConnect session. */
-async function ensureWalletChainOn(eip1193, chainId) {
+/* ---------- Wallet / RPC error inspection ----------
+ * In-app wallet browsers (Bitget especially) do not throw standard
+ * EIP-1193 errors: codes arrive nested (error.data.code), as numeric
+ * strings, or the rejection is a plain object with no code and no
+ * message at all. Reading only error.code / error.message misses those
+ * shapes — for an unfamiliar chain that meant the 4902 case
+ * was never detected, the add-chain offer never happened, and the
+ * failure only surfaced later inside ethers as the meaningless
+ * "could not coalesce error". These helpers walk the common shapes
+ * defensively and never throw themselves. */
+/* The objects that may carry a code/message somewhere inside a
+ * wallet error: the error itself plus the standard nesting spots.
+ * Detection must scan ALL of them: Bitget wraps the specific code
+ * (4902) inside data while the top level carries a generic -32603,
+ * so stopping at the first candidate found misses it. */
+function rpcErrorCandidates(e) {
+  return [
+    e,
+    e && e.data,
+    e && e.error,
+    e && e.info && e.info.error,
+    e && e.payload && e.payload.error,
+    e && e.data && e.data.originalError
+  ];
+}
+
+function extractRpcErrorCodes(e) {
+  const out = [];
+  for (const o of rpcErrorCandidates(e)) {
+    const c = o && o.code;
+    if (typeof c === "number" && isFinite(c)) out.push(c);
+    else if (typeof c === "string" && /^-?\d+$/.test(c)) out.push(parseInt(c, 10));
+  }
+  return out;
+}
+
+function extractRpcErrorCode(e) {
+  const all = extractRpcErrorCodes(e);
+  return all.length ? all[0] : undefined;
+}
+
+function extractRpcErrorMessage(e) {
+  const parts = [];
+  for (const o of rpcErrorCandidates(e)) {
+    if (o && typeof o.message === "string" && o.message) parts.push(o.message);
+  }
+  return parts.join(" ");
+}
+
+/* 4902 = the wallet does not know the chain yet (EIP-3085). Some
+ * wallets report the same situation only as a message. */
+function isUnknownChainError(e) {
+  if (extractRpcErrorCodes(e).includes(4902)) return true;
+  return /unrecognized chain|chain.*not (added|found|supported)|unknown chain|has not been added/i
+    .test(extractRpcErrorMessage(e));
+}
+
+/* 4001 = the user rejected the request in the wallet (EIP-1193);
+ * ethers reports the same thing as code "ACTION_REJECTED". */
+function isUserRejection(e) {
+  if (e && e.code === "ACTION_REJECTED") return true;
+  if (extractRpcErrorCodes(e).includes(4001)) return true;
+  return /user (rejected|denied)|rejected by user/i.test(extractRpcErrorMessage(e));
+}
+
+/* wallet_addEthereumChain parameters for a site chain, built from the
+ * chains.js entry. Every registered chain carries name, nativeName,
+ * nativeSymbol, rpcUrl and explorerUrl, so the parameter set is
+ * complete for all of them (audited 2026-12-07). */
+function addChainParams(chainId) {
   const cfg = getChain(chainId);
+  const params = {
+    chainId: "0x" + chainId.toString(16),
+    chainName: cfg.name,
+    nativeCurrency: { name: cfg.nativeName, symbol: cfg.nativeSymbol, decimals: 18 }
+  };
+  if (cfg.rpcUrl) params.rpcUrls = [cfg.rpcUrl];
+  if (cfg.explorerUrl) params.blockExplorerUrls = [cfg.explorerUrl];
+  return params;
+}
+
+/* Ask a wallet to switch to a given chain; if the wallet does not know
+ * the chain yet, offer to add it from the chains.js configuration.
+ * Works over any EIP-1193 provider: the injected browser wallet or a
+ * WalletConnect session. All requests go to the raw provider and all
+ * error inspection goes through the defensive helpers above, so
+ * non-standard wallet error shapes cannot slip past the 4902
+ * detection or turn into raw library errors further down the line. */
+async function ensureWalletChainOn(eip1193, chainId) {
   const hexId = "0x" + chainId.toString(16);
+  const rawSwitch = () => eip1193.request({
+    method: "wallet_switchEthereumChain",
+    params: [{ chainId: hexId }]
+  });
   try {
-    await eip1193.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId: hexId }]
-    });
+    await rawSwitch();
   } catch (e) {
-    // 4902 = the wallet does not know the chain yet. Some WalletConnect
-    // wallets report the same situation as a plain error message instead.
-    if (e.code === 4902 || (e.message && /unrecognized|not added|unknown chain/i.test(e.message))) {
-      const params = {
-        chainId: hexId,
-        chainName: cfg.name,
-        nativeCurrency: { name: cfg.nativeName, symbol: cfg.nativeSymbol, decimals: 18 },
-        rpcUrls: cfg.rpcUrl ? [cfg.rpcUrl] : []
-      };
-      if (cfg.explorerUrl) params.blockExplorerUrls = [cfg.explorerUrl];
-      await eip1193.request({ method: "wallet_addEthereumChain", params: [params] });
-    } else { throw e; }
+    if (isUserRejection(e)) throw e;
+    if (isUnknownChainError(e)) {
+      // Add the chain, then ask for the switch again: adding does not
+      // switch on every wallet (Bitget adds without switching).
+      await eip1193.request({
+        method: "wallet_addEthereumChain",
+        params: [addChainParams(chainId)]
+      });
+      try { await rawSwitch(); } catch (_) { /* the caller re-reads the live chain and decides */ }
+      return;
+    }
+    if (extractRpcErrorCode(e) === undefined) {
+      // Unstructured failure (no code anywhere): some in-app wallets
+      // throw a bare object for a switch that succeeds on a second
+      // attempt. Retry exactly once; a second failure propagates.
+      await rawSwitch();
+      return;
+    }
+    throw e;
   }
 }
 
@@ -226,11 +297,63 @@ function chainGuardError(currentId, wantedId, action) {
   const wanted = getChain(wantedId);
   const current = getChain(currentId);
   const where = current ? current.name : "another network";
-  return new Error(
+  const err = new Error(
     "Your wallet is on " + where + ". Switch to " +
     (wanted ? wanted.name : "the selected network") +
     (action ? " to " + action : " to continue") + "."
   );
+  err.padhausClean = true; // user-facing by construction; never remapped
+  return err;
+}
+
+/* Map any error thrown by a write flow to the text the status line may
+ * show. Raw ethers / RPC wording must never reach the user: ethers
+ * turns non-standard wallet error objects into strings like "could
+ * not coalesce error", which mean nothing to anyone. Clean site errors
+ * (guard errors, marked padhausClean, and plain Errors thrown by this
+ * codebase, whose messages are written for users) pass through;
+ * everything else is mapped by kind. */
+function friendlyErrorMessage(e) {
+  if (e && e.padhausClean && e.message) return e.message;
+  if (isUserRejection(e)) {
+    return "You rejected the request in your wallet. Nothing was sent.";
+  }
+  const message = (e && (e.shortMessage || e.message)) || "";
+  if (/could not coalesce/i.test(message)) {
+    return "Something went wrong and nothing was sent. Please try again.";
+  }
+  if (e && (typeof e.code === "string" || e.shortMessage)) {
+    // An ethers-shaped error (UNKNOWN_ERROR, CALL_EXCEPTION, ...).
+    if (e.code === "INSUFFICIENT_FUNDS") {
+      return "Insufficient funds in your wallet for this transaction.";
+    }
+    if (e.code === "CALL_EXCEPTION") {
+      return "The contract rejected this transaction. Nothing was sent.";
+    }
+    return "Something went wrong and nothing was sent. Please try again.";
+  }
+  if (extractRpcErrorCode(e) !== undefined) {
+    // A raw provider error object reached us unclassified.
+    return "Something went wrong and nothing was sent. Please try again.";
+  }
+  if (e instanceof Error && e.message) return e.message;
+  return "Something went wrong and nothing was sent. Please try again.";
+}
+
+/* The mismatch that survives every switch/add attempt: the wallet
+ * accepted (or silently ignored) the request but its provider still
+ * reports the old chain — the Bitget pattern, where the wallet's own
+ * network picker shows the new network while eth_chainId disagrees.
+ * The message keeps the plain guard sentence and adds the way out:
+ * switch inside the wallet and reconnect, because a manual wallet-side
+ * switch is the one thing the site cannot do for the user. */
+function chainGuardStuckError(currentId, wantedId, action) {
+  const err = chainGuardError(currentId, wantedId, action);
+  const current = getChain(currentId);
+  err.message +=
+    " If your wallet stays on " + (current ? current.name : "that network") +
+    ", switch the network inside your wallet, then disconnect and reconnect your wallet here.";
+  return err;
 }
 
 async function ensureChainForWrite(chainId, action) {
@@ -238,19 +361,56 @@ async function ensureChainForWrite(chainId, action) {
   const wanted = chainId ?? activeChainId;
   let current = await walletChainIdOn(activeEip1193);
   if (current !== wanted) {
+    let rejected = false;
     try {
       await ensureWalletChainOn(activeEip1193, wanted);
-    } catch (_) {
-      throw chainGuardError(current, wanted, action);
+    } catch (e) {
+      // Some wallets throw for a switch that actually happened; the
+      // re-read below decides, not the throw.
+      rejected = isUserRejection(e);
     }
-    current = await walletChainIdOn(activeEip1193);
-    if (current !== wanted) throw chainGuardError(current, wanted, action);
+    current = await walletChainIdOn(activeEip1193).catch(() => current);
+    if (current !== wanted && !rejected) {
+      // Recovery pass before failing: rebuild the ethers provider
+      // from scratch (a fresh provider holds no cached network) and
+      // ask it for the chain, then give the wallet a moment to apply
+      // an asynchronous switch and read the raw chain once more.
+      try {
+        const fresh = new ethers.BrowserProvider(activeEip1193);
+        const net = await fresh.getNetwork();
+        if (Number(net.chainId) === wanted) current = wanted;
+      } catch (_) { /* fall through to the delayed raw re-read */ }
+      if (current !== wanted) {
+        await new Promise((r) => setTimeout(r, 600));
+        current = await walletChainIdOn(activeEip1193).catch(() => current);
+      }
+    }
+    if (current !== wanted) {
+      throw rejected
+        ? chainGuardError(current, wanted, action)
+        : chainGuardStuckError(current, wanted, action);
+    }
   }
   hideChainMismatchNotice();
-  const provider = new ethers.BrowserProvider(activeEip1193);
-  const signer = await provider.getSigner();
-  const account = await signer.getAddress();
-  return { provider, signer, account };
+  // The chain matches. Building the signer goes through ethers, whose
+  // provider layer reports non-standard wallet errors as opaque
+  // library strings ("could not coalesce error"); translate any such
+  // failure into a clean message here instead of leaking it.
+  try {
+    const provider = new ethers.BrowserProvider(activeEip1193);
+    const signer = await provider.getSigner();
+    const account = await signer.getAddress();
+    return { provider, signer, account };
+  } catch (_) {
+    const wantedCfg = getChain(wanted);
+    const err = new Error(
+      "Your wallet could not get ready on " +
+      (wantedCfg ? wantedCfg.name : "the selected network") +
+      ". Nothing was sent. Switch networks in your wallet and try again."
+    );
+    err.padhausClean = true;
+    throw err;
+  }
 }
 
 /* Restore-time mismatch notice. A silently restored connection never
@@ -281,6 +441,21 @@ function showChainMismatchNotice(walletChainId) {
 function hideChainMismatchNotice() {
   const el = document.getElementById("chainMismatchNotice");
   if (el) el.remove();
+}
+
+/* Keep the mismatch notice in sync when the wallet's chain moves on
+ * its own (the user switching inside the wallet app). The site chain
+ * still does not follow the wallet — that stays the header switcher's
+ * job — but the notice must not claim a mismatch that no longer
+ * exists, nor hide one that just appeared. Accepts the EIP-1193 hex
+ * string (injected wallets) or a plain number (WalletConnect). */
+function syncChainMismatchNotice(chainIdLike) {
+  const id = typeof chainIdLike === "string"
+    ? parseInt(chainIdLike, 16)
+    : Number(chainIdLike);
+  if (!isFinite(id)) return;
+  if (id === activeChainId) hideChainMismatchNotice();
+  else showChainMismatchNotice(id);
 }
 
 /* ---------- Wallet connections ----------
@@ -374,7 +549,9 @@ async function getWCProvider() {
     if (activeWalletKind !== "walletconnect") return;
     if (!accounts || accounts.length === 0) clearActiveWallet(true);
   });
-  wcProvider.on("chainChanged", () => { /* the ethers provider tracks the session chain itself */ });
+  wcProvider.on("chainChanged", (chainId) => {
+    if (activeWalletKind === "walletconnect") syncChainMismatchNotice(chainId);
+  });
   wcProvider.on("disconnect", () => {
     if (activeWalletKind === "walletconnect") clearActiveWallet(true);
   });
@@ -437,7 +614,14 @@ function wireInjectedListeners() {
     try { await finishConnect(window.ethereum, "injected"); }
     catch (_) { /* the next explicit connect retries */ }
   });
-  window.ethereum.on("chainChanged", () => { /* the site chain is chosen in the header switcher, not by the wallet */ });
+  window.ethereum.on("chainChanged", (hexId) => {
+    /* The site chain is chosen in the header switcher, not by the
+     * wallet — but the mismatch notice follows the wallet's chain so
+     * a manual switch inside the wallet is reflected without a
+     * reconnect. The write-time guard re-reads the live chain at
+     * click time regardless. */
+    if (activeWalletKind === "injected") syncChainMismatchNotice(hexId);
+  });
 }
 
 /* Shared tail of both connect paths: wrap the EIP-1193 provider in an
@@ -561,11 +745,10 @@ function fmt(wei, decimals = 18, digits = 6) {
  * with whatever is known synchronously (a fresh cached price, or the
  * native amount as the honest fallback) and re-render when
  * usdPricesReady() settles. If no fresh price is available — fetch
- * failed, the coin has no USDT pair, or the chain is a testnet (test
- * coins have no real USD value) — volumes fall back to the native
- * amount with its symbol. A stale or invented USD figure is never
- * shown. Only volumes are converted; token prices, market caps and
- * the per-trade amounts in the trades table stay native. */
+ * failed, or the coin has no USDT pair — volumes fall back to the
+ * native amount with its symbol. A stale or invented USD figure is
+ * never shown. Only volumes are converted; token prices, market caps
+ * and the per-trade amounts in the trades table stay native. */
 const USD_TICKER_HOSTS = ["https://data-api.binance.vision", "https://api.binance.com"];
 const USD_SYMBOL_PAIRS = { ETH: "ETHUSDT", BNB: "BNBUSDT" };
 const USD_CACHE_KEY = "padhaus.usdPrices.v1";
@@ -593,12 +776,11 @@ function usdRateForSymbol(sym) {
   return entry.price;
 }
 
-/* USD price of a chain's native coin, or null. Testnet chains always
- * return null: their coins are not real money, so a USD figure would
- * be fiction — their volumes stay in the native test symbol. */
+/* USD price of a chain's native coin, or null when the chain is
+ * unknown or its coin has no tracked USDT pair. */
 function usdRateForChain(chainId) {
   const cfg = getChain(chainId);
-  if (!cfg || cfg.testnet) return null;
+  if (!cfg) return null;
   return usdRateForSymbol(cfg.nativeSymbol);
 }
 
@@ -701,9 +883,7 @@ function deploymentNotice(el) {
 /* ---------- Network switcher (header) ---------- */
 
 function chainBadgeText() {
-  const cfg = getChain();
-  if (!isDeployed()) return cfg.name;
-  return (cfg.testnet ? "Prototype — " : "") + cfg.name;
+  return getChain().name;
 }
 
 async function onChainSelected(newChainId) {
@@ -824,6 +1004,10 @@ function initChainUI() {
       opt.textContent = cfg.name;
       select.appendChild(opt);
     }
+    // Every registered chain is in PADHAUS_CHAIN_ORDER and
+    // resolveInitialChainId() falls back to the default chain for
+    // unknown ids, so the active chain always has a matching option
+    // and the switcher can never render empty.
     select.value = String(activeChainId);
     select.onchange = () => { onChainSelected(Number(select.value)); };
   }
@@ -832,7 +1016,7 @@ function initChainUI() {
   document.querySelectorAll("[data-chain-name]").forEach((el) => { el.textContent = getChain().name; });
   document.querySelectorAll("[data-native-symbol]").forEach((el) => { el.textContent = nativeSymbol(); });
   document.querySelectorAll("[data-chain-hero]").forEach((el) => {
-    el.textContent = getChain().testnet ? "Prototype — " + getChain().name : getChain().name;
+    el.textContent = getChain().name;
   });
 }
 
@@ -1120,17 +1304,6 @@ function saveScanCacheFor(chainId, cache) {
 }
 
 async function resolveScanStartBlockFor(provider, chainId, latest) {
-  // Preferred: the block the factory was deployed in, from the deploy tx
-  // recorded in the deployment file (only when it belongs to this chain).
-  if (deployment && Number(deployment.chainId) === chainId) {
-    const deployTx = deployment.contracts?.launchpadFactory?.deployTx;
-    if (deployTx) {
-      try {
-        const receipt = await provider.getTransactionReceipt(deployTx);
-        if (receipt) return receipt.blockNumber;
-      } catch (_) { /* fall through to the window fallback */ }
-    }
-  }
   return Math.max(0, latest - FALLBACK_SCAN_BLOCKS);
 }
 

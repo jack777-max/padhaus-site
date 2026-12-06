@@ -4,8 +4,8 @@
  * in the browser by replaying the factory's own trade events against
  * the bonding-curve math in LaunchpadFactory.sol.
  *
- * Derivation (verified 2026-12-06 against the live BSC testnet
- * factory: replaying the full event history of both real tokens
+ * Derivation (verified 2026-12-06 against a live factory
+ * deployment: replaying the full event history of both real tokens
  * reproduced getCurve() and spotPrice() exactly):
  *   - The curve starts at the factory's immutable virtualQuoteInit /
  *     virtualTokenInit. The launch (pre-trade) spot price is
@@ -64,12 +64,10 @@
 const CHART_SCAN_CHUNK = 30000;
 const CHART_MAX_BACKWARD_CHUNKS = 90;
 const SERIES_CACHE_PREFIX = "padhaus.series.v2.";
-/* Some public RPCs refuse eth_getLogs entirely (the BSC testnet
- * dataseed answers "limit exceeded" for every range); a chain may
- * list fallback log endpoints here. */
-const CHART_FALLBACK_RPCS = {
-  97: ["https://bsc-testnet-rpc.publicnode.com"]
-};
+/* Some public RPCs refuse eth_getLogs entirely (answering "limit
+ * exceeded" for every range); a chain may list fallback log
+ * endpoints here. */
+const CHART_FALLBACK_RPCS = {};
 const CHART_FACTORY_ABI = [
   "function virtualQuoteInit() view returns (uint256)",
   "function virtualTokenInit() view returns (uint256)",

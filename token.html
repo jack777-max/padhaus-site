@@ -8,9 +8,9 @@
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261206a"></script>
-<script src="app.js?v=20261207a"></script>
-<script src="charts.js?v=20261206c"></script>
+<script src="chains.js?v=20261207a"></script>
+<script src="app.js?v=20261207b"></script>
+<script src="charts.js?v=20261207a"></script>
 </head>
 <body>
 <header>
@@ -224,7 +224,7 @@ document.getElementById("connect").onclick = async () => {
     document.getElementById("sellBtn").disabled = false;
     document.getElementById("buybackBtn").disabled = false;
     await refresh();
-  } catch (e) { document.getElementById("status").textContent = "Failed: " + e.message; }
+  } catch (e) { document.getElementById("status").textContent = "Failed: " + friendlyErrorMessage(e); }
 };
 document.getElementById("disconnect").onclick = async () => { await disconnectWallet(); };
 /* Adopt a connection restored silently on page load (or started from
@@ -270,7 +270,7 @@ document.getElementById("buyBtn").onclick = async () => {
     status.textContent = "Buy successful. Tx: " + tx.hash;
     await refresh();
     loadChart();
-  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+  } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
 };
 
 document.getElementById("claimCreatorBtn").onclick = async () => {
@@ -284,7 +284,7 @@ document.getElementById("claimCreatorBtn").onclick = async () => {
     await tx.wait();
     status.textContent = "Creator fees claimed. Tx: " + tx.hash;
     await refresh();
-  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+  } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
 };
 
 document.getElementById("claimCommunityBtn").onclick = async () => {
@@ -298,7 +298,7 @@ document.getElementById("claimCommunityBtn").onclick = async () => {
     await tx.wait();
     status.textContent = "Community fees claimed. Tx: " + tx.hash;
     await refresh();
-  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+  } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
 };
 
 document.getElementById("buybackBtn").onclick = async () => {
@@ -313,7 +313,7 @@ document.getElementById("buybackBtn").onclick = async () => {
     status.textContent = "Buyback executed. Tx: " + tx.hash;
     await refresh();
     loadChart();
-  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+  } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
 };
 
 document.getElementById("sellBtn").onclick = async () => {
@@ -340,7 +340,7 @@ document.getElementById("sellBtn").onclick = async () => {
     status.textContent = "Sell successful. Tx: " + tx.hash;
     await refresh();
     loadChart();
-  } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
+  } catch (e) { status.textContent = "Failed: " + friendlyErrorMessage(e); }
 };
 
 /* ---------- Price chart + volume + recent trades ----------

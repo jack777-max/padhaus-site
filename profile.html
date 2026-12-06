@@ -9,8 +9,8 @@
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261206a"></script>
-<script src="app.js?v=20261207a"></script>
+<script src="chains.js?v=20261207a"></script>
+<script src="app.js?v=20261207b"></script>
 </head>
 <body>
 <header>
@@ -120,7 +120,7 @@ async function claimProfileFees(btn) {
     await tx.wait();
     if (statsEl) statsEl.textContent = "Fees claimed on " + getChain(chainId).name + ". Tx: " + tx.hash;
   } catch (e) {
-    if (statsEl) statsEl.textContent = "Claim failed: " + (e.shortMessage || e.message);
+    if (statsEl) statsEl.textContent = "Claim failed: " + friendlyErrorMessage(e);
     btn.disabled = false;
     btn.textContent = original;
   } finally {
@@ -136,7 +136,6 @@ async function loadTokens() {
   const found = [];
   const networks = new Set();
   const scanChains = [...PADHAUS_CHAIN_ORDER];
-  if (!scanChains.includes(97) && factoryAddressFor(97)) scanChains.push(97); // a wallet's testnet launches still count on its own profile
   for (const chainId of scanChains) {
     if (!factoryAddressFor(chainId)) continue;
     try {
@@ -230,7 +229,7 @@ function wireImageInput(inputId, nameId, wrapId, imgId, apply) {
       img.src = ipfsToHttp("ipfs://" + cid);
       wrap.style.display = "";
     } catch (e) {
-      nameEl.textContent = "Upload failed: " + e.message;
+      nameEl.textContent = "Upload failed: " + friendlyErrorMessage(e);
     }
   };
 }
@@ -259,7 +258,7 @@ async function saveProfile() {
     status.textContent = "Profile saved.";
     renderProfile();
   } catch (e) {
-    status.textContent = "Failed: " + (e.shortMessage || e.message);
+    status.textContent = "Failed: " + friendlyErrorMessage(e);
   }
 }
 
@@ -307,7 +306,7 @@ document.getElementById("connect").onclick = async () => {
     }
     renderProfile();
   } catch (e) {
-    banner(document.getElementById("notice"), "Failed: " + e.message, true);
+    banner(document.getElementById("notice"), "Failed: " + friendlyErrorMessage(e), true);
   }
 };
 document.getElementById("disconnect").onclick = async () => { await disconnectWallet(); };

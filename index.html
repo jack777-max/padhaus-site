@@ -9,9 +9,9 @@
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261206a"></script>
-<script src="app.js?v=20261207a"></script>
-<script src="charts.js?v=20261206c"></script>
+<script src="chains.js?v=20261207a"></script>
+<script src="app.js?v=20261207b"></script>
+<script src="charts.js?v=20261207a"></script>
 </head>
 <body>
 <header>
@@ -102,7 +102,7 @@
   <div id="groups"></div>
 </main>
 <footer>
-  <span class="muted">Padhaus — fair-launch launchpad · <span class="chain-badge">Robinhood Chain</span> · <a href="launch.html?chain=97">Try a free test launch on Binance Smart Chain Testnet</a></span>
+  <span class="muted">Padhaus — fair-launch launchpad · <span class="chain-badge">Robinhood Chain</span></span>
 </footer>
 <script>
 (async () => {
@@ -598,10 +598,8 @@
   groupsEl.innerHTML = PADHAUS_CHAIN_ORDER.map((chainId) => {
     const cfg = PADHAUS_CHAINS[chainId];
     if (!cfg) return "";
-    const badges =
-      (cfg.testnet ? ' <span class="badge">Prototype</span>' : "");
     return `<section class="chain-group">
-      <h3 class="group-title">${esc(cfg.name)}${badges}</h3>
+      <h3 class="group-title">${esc(cfg.name)}</h3>
       <div data-group-body="${cfg.chainId}"><p class="muted">Loading…</p></div>
     </section>`;
   }).join("");
