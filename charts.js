@@ -561,8 +561,14 @@ function chartTimeLabel(ts, rangeKey) {
 }
 
 /* Token page chart: price area line with the chain accent, volume
- * bars directly underneath on the same time buckets and x scale. */
-function mainChartSvg(series, rangeKey, nowSec, accent) {
+ * bars directly underneath on the same time buckets and x scale.
+ * usdRate, when given, is the native coin's USD price: bucket
+ * volumes are scaled by it, so bar heights are USD volume per bucket
+ * (a constant rate per chain leaves the proportions identical to the
+ * native scaling, but the axis is then honestly labeled in USD).
+ * Without a rate the bars stay native-scaled and unlabeled by
+ * currency. */
+function mainChartSvg(series, rangeKey, nowSec, accent, usdRate) {
   const pts = (series.points || []).filter((p) => p.ts);
   if (!pts.length) return "";
   const range = CHART_RANGES[rangeKey] || CHART_RANGES["24h"];
@@ -576,6 +582,8 @@ function mainChartSvg(series, rangeKey, nowSec, accent) {
     from = to - range.seconds;
   }
   const buckets = bucketizeCalc(pts, series.launchPrice, from, to, range.buckets);
+  const volScale = (usdRate && isFinite(usdRate) && usdRate > 0) ? usdRate : 1;
+  for (const b of buckets) b.vol *= volScale;
   const W = 720, priceH = 190, volH = 46, gap = 10, padT = 16, padB = 20;
   const H = padT + priceH + gap + volH + padB;
   const iw = W;
@@ -630,7 +638,7 @@ function mainChartSvg(series, rangeKey, nowSec, accent) {
   s += '<text class="axis-label" x="2" y="' + (volTop - 3) + '">' + fmtChartPrice(rawMin) + "</text>";
   s += '<text class="axis-label" x="2" y="' + (H - 5) + '">' + chartTimeLabel(from, rangeKey) + "</text>";
   s += '<text class="axis-label" x="' + (W - 2) + '" y="' + (H - 5) + '" text-anchor="end">' + chartTimeLabel(to, rangeKey) + "</text>";
-  s += '<text class="axis-label" x="' + (W - 2) + '" y="' + (volTop - 3) + '" text-anchor="end">Volume</text>';
+  s += '<text class="axis-label" x="' + (W - 2) + '" y="' + (volTop - 3) + '" text-anchor="end">' + (volScale !== 1 ? "Volume (USD)" : "Volume") + "</text>";
   s += "</svg>";
   return s;
 }

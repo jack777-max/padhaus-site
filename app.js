@@ -442,6 +442,144 @@ function fmt(wei, decimals = 18, digits = 6) {
   return v.toLocaleString("en-US", { maximumFractionDigits: digits });
 }
 
+/* ---------- USD conversion for volume displays ----------
+ * Padhaus is multi-chain: volume accrues in ETH on Robinhood Chain
+ * and Base Chain, but in BNB on Binance Smart Chain, so raw native
+ * volumes are not comparable across networks. Every VOLUME figure on
+ * the site is therefore displayed in USD, converted with the native
+ * coin's live USDT price from Binance's public ticker API (no key).
+ * Host order matters: data-api.binance.vision is Binance's dedicated
+ * public market-data domain and answers with open CORS, while
+ * api.binance.com geo-blocks some regions with HTTP 451 (observed
+ * 2026-12-06), so the vision domain goes first.
+ *
+ * Prices are cached in localStorage for USD_CACHE_TTL_MS and shared
+ * across pages. The fetch never blocks rendering: pages draw volumes
+ * with whatever is known synchronously (a fresh cached price, or the
+ * native amount as the honest fallback) and re-render when
+ * usdPricesReady() settles. If no fresh price is available — fetch
+ * failed, the coin has no USDT pair, or the chain is a testnet (test
+ * coins have no real USD value) — volumes fall back to the native
+ * amount with its symbol. A stale or invented USD figure is never
+ * shown. Only volumes are converted; token prices, market caps and
+ * the per-trade amounts in the trades table stay native. */
+const USD_TICKER_HOSTS = ["https://data-api.binance.vision", "https://api.binance.com"];
+const USD_SYMBOL_PAIRS = { ETH: "ETHUSDT", BNB: "BNBUSDT" };
+const USD_CACHE_KEY = "padhaus.usdPrices.v1";
+const USD_CACHE_TTL_MS = 5 * 60 * 1000; // a few minutes; prices re-fetch after this
+let usdPriceMem = null;   // { SYMBOL: { price: number, ts: ms } }
+let usdFetchPromise = null;
+
+function readUsdCache() {
+  if (usdPriceMem) return usdPriceMem;
+  try {
+    const parsed = JSON.parse(localStorage.getItem(USD_CACHE_KEY) || "null");
+    usdPriceMem = (parsed && typeof parsed === "object") ? parsed : {};
+  } catch (_) { usdPriceMem = {}; }
+  return usdPriceMem;
+}
+
+/* Fresh cached USD price for a native symbol ("ETH" / "BNB"), or
+ * null when there is no pair or the cached price is past its TTL. */
+function usdRateForSymbol(sym) {
+  const pair = USD_SYMBOL_PAIRS[sym];
+  if (!pair) return null;
+  const entry = readUsdCache()[sym];
+  if (!entry || !isFinite(entry.price) || entry.price <= 0) return null;
+  if (Date.now() - entry.ts > USD_CACHE_TTL_MS) return null;
+  return entry.price;
+}
+
+/* USD price of a chain's native coin, or null. Testnet chains always
+ * return null: their coins are not real money, so a USD figure would
+ * be fiction — their volumes stay in the native test symbol. */
+function usdRateForChain(chainId) {
+  const cfg = getChain(chainId);
+  if (!cfg || cfg.testnet) return null;
+  return usdRateForSymbol(cfg.nativeSymbol);
+}
+
+async function fetchUsdTicker(pair) {
+  for (const host of USD_TICKER_HOSTS) {
+    try {
+      const res = await fetch(host + "/api/v3/ticker/price?symbol=" + pair);
+      if (!res.ok) continue;
+      const body = await res.json();
+      const price = Number(body && body.price);
+      if (isFinite(price) && price > 0) return price;
+    } catch (_) { /* try the next host */ }
+  }
+  return null;
+}
+
+/* Starts (once) the background refresh of any missing or stale
+ * prices and resolves with the cache either way — it never rejects,
+ * so callers can simply re-render when it settles. Also dispatches a
+ * "padhaus:usd" window event for pages that prefer listening. */
+function usdPricesReady() {
+  if (!usdFetchPromise) {
+    usdFetchPromise = (async () => {
+      const cache = readUsdCache();
+      const jobs = [];
+      for (const sym of Object.keys(USD_SYMBOL_PAIRS)) {
+        if (usdRateForSymbol(sym)) continue; // fresh enough already
+        jobs.push(fetchUsdTicker(USD_SYMBOL_PAIRS[sym]).then((price) => {
+          if (price) cache[sym] = { price, ts: Date.now() };
+        }));
+      }
+      if (jobs.length) {
+        await Promise.all(jobs);
+        try { localStorage.setItem(USD_CACHE_KEY, JSON.stringify(cache)); } catch (_) { /* storage unavailable */ }
+      }
+      try { window.dispatchEvent(new Event("padhaus:usd")); } catch (_) { /* non-browser context */ }
+      return cache;
+    })();
+  }
+  return usdFetchPromise;
+}
+
+/* "$1.23K" style formatting for an already-converted USD amount. */
+function fmtUsd(v) {
+  if (v === null || v === undefined || !isFinite(v) || v < 0) return "—";
+  if (v === 0) return "$0";
+  const compact = (x, suffix) => "$" + x.toLocaleString("en-US",
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + suffix;
+  if (v >= 1e9) return compact(v / 1e9, "B");
+  if (v >= 1e6) return compact(v / 1e6, "M");
+  if (v >= 1e3) return compact(v / 1e3, "K");
+  if (v >= 1) return "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+}
+
+/* A volume (wei of the chain's native coin) as display text: USD
+ * when a fresh price is known, the native amount + symbol otherwise. */
+function fmtVolume(volumeWei, chainId) {
+  const cfg = getChain(chainId);
+  const rate = usdRateForChain(chainId);
+  if (rate) return fmtUsd(Number(ethers.formatUnits(volumeWei, 18)) * rate);
+  return fmt(volumeWei) + " " + (cfg ? cfg.nativeSymbol : "");
+}
+
+/* Sort key for volumes: the USD value when a price is known, so
+ * ordering stays correct across chains whose native coins differ;
+ * the native amount when it is not (same-chain order is unaffected,
+ * since one rate applies to the whole group). */
+function volumeSortKey(volumeWei, chainId) {
+  const native = Number(ethers.formatUnits(volumeWei, 18));
+  const rate = usdRateForChain(chainId);
+  return rate ? native * rate : native;
+}
+
+/* Warm the price cache on every page; displays that need prices call
+ * usdPricesReady() themselves and re-render when it settles. */
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { usdPricesReady(); });
+  } else {
+    usdPricesReady();
+  }
+}
+
 function banner(el, msg, isError = false) {
   if (!el) return;
   el.textContent = msg;

@@ -10,8 +10,8 @@
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261206a"></script>
-<script src="app.js?v=20261206c"></script>
-<script src="charts.js?v=20261206a"></script>
+<script src="app.js?v=20261206d"></script>
+<script src="charts.js?v=20261206b"></script>
 </head>
 <body>
 <header>
@@ -300,7 +300,10 @@
       // Most trades in the scanned window first; ties go to latest activity.
       arr.sort((a, b) => (b.trades - a.trades) || ((b.lastAt ?? 0) - (a.lastAt ?? 0)) || ((b.lastBlock ?? 0) - (a.lastBlock ?? 0)));
     } else if (view === "volume") {
-      arr.sort((a, b) => (b.volumeWei > a.volumeWei ? 1 : b.volumeWei < a.volumeWei ? -1 : 0));
+      // Sorted by USD value (see volumeSortKey in app.js) so the
+      // order is correct even though each network's volume accrues
+      // in a different native coin.
+      arr.sort((a, b) => volumeSortKey(b.volumeWei, g.cfg.chainId) - volumeSortKey(a.volumeWei, g.cfg.chainId));
     } else if (view === "mcap") {
       arr.sort((a, b) => (mcapOf(b) > mcapOf(a) ? 1 : mcapOf(b) < mcapOf(a) ? -1 : 0));
     } else if (view === "near") {
@@ -330,7 +333,7 @@
         <div class="tcell"><span class="tcell-label">Pair</span><span>${esc(t.symbol)}/${sym}</span></div>
         <div class="tcell"><span class="tcell-label">Price</span><span>${fmt(t.price)} ${sym}</span><span class="chg" data-change-slot="${t.addr}"></span></div>
         <div class="tcell tcell-curve"><span class="tcell-label">Curve progress</span><span class="progress"><span class="progress-fill" style="width:${pct}%"></span></span><span class="muted">${pct.toFixed(1)}% · ${t.curve.graduated ? "Graduated" : "On curve"}</span></div>
-        <div class="tcell"><span class="tcell-label">Volume</span><span>${t.scanned ? fmt(t.volumeWei) + " " + sym : "—"}</span></div>
+        <div class="tcell"><span class="tcell-label">Volume</span><span>${t.scanned ? fmtVolume(t.volumeWei, g.cfg.chainId) : "—"}</span></div>
         <div class="tcell tcell-chart"><span class="tcell-label">Last 24h</span><span class="spark-slot" data-spark-slot="${t.addr}"></span></div>
         <div class="tcell tcell-side"><span class="tcell-label">Market cap</span><span class="card-mcap-value">${fmt(mcap)} ${sym}</span></div>
         <div class="tcell tcell-side"><span class="tcell-label">Age</span><span class="muted">${t.createdAt ? timeAgo(t.createdAt) : "—"}</span></div>
@@ -605,6 +608,15 @@
   // Load every group independently and concurrently.
   for (const chainId of PADHAUS_CHAIN_ORDER) {
     if (PADHAUS_CHAINS[chainId]) loadGroup(chainId);
+  }
+  // Volumes are displayed in USD (app.js): when the native-coin
+  // prices land, re-render every group so the figures and the Volume
+  // ordering pick them up. If the fetch failed, the re-render simply
+  // keeps the native fallback.
+  if (window.usdPricesReady) {
+    usdPricesReady().then(() => {
+      for (const chainId of groups.keys()) renderGroup(chainId);
+    }).catch(() => {});
   }
 })();
 </script>

@@ -9,8 +9,8 @@
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261206a"></script>
-<script src="app.js?v=20261206c"></script>
-<script src="charts.js?v=20261206a"></script>
+<script src="app.js?v=20261206d"></script>
+<script src="charts.js?v=20261206b"></script>
 </head>
 <body>
 <header>
@@ -207,6 +207,12 @@ async function updateQuotes() {
   if (!tokenAddr) { banner(document.getElementById("notice"), "Missing ?address= parameter.", true); return; }
   await refresh();
   loadChart();
+  // When the native-coin USD prices land, redraw the chart area so
+  // the volume windows and bars switch from the native fallback to
+  // USD. A failed fetch just leaves the native figures in place.
+  if (window.usdPricesReady) {
+    usdPricesReady().then(() => { if (chartSeries) renderChart(); }).catch(() => {});
+  }
 })();
 
 document.getElementById("connect").onclick = async () => {
@@ -379,16 +385,18 @@ function renderChart() {
   if (!pts.length) {
     area.innerHTML = '<p class="muted">No trades yet. The chart appears with the first trade.</p>';
   } else {
-    area.innerHTML = mainChartSvg(chartSeries, chartRange, nowSec, chartAccent());
+    area.innerHTML = mainChartSvg(chartSeries, chartRange, nowSec, chartAccent(), usdRateForChain(getActiveChainId()));
   }
-  // Volume windows from the same trade history.
+  // Volume windows from the same trade history, displayed in USD
+  // (fmtVolume falls back to the native amount when no fresh
+  // native-coin price is available).
   const volRow = document.getElementById("volWindows");
   if (volRow) {
     volRow.style.display = "";
-    document.getElementById("vol5m").textContent = fmt(volWindowWei(pts, 300, nowSec)) + " " + sym;
-    document.getElementById("vol1h").textContent = fmt(volWindowWei(pts, 3600, nowSec)) + " " + sym;
-    document.getElementById("vol6h").textContent = fmt(volWindowWei(pts, 21600, nowSec)) + " " + sym;
-    document.getElementById("vol24h").textContent = fmt(volWindowWei(pts, 86400, nowSec)) + " " + sym;
+    document.getElementById("vol5m").textContent = fmtVolume(volWindowWei(pts, 300, nowSec), getActiveChainId());
+    document.getElementById("vol1h").textContent = fmtVolume(volWindowWei(pts, 3600, nowSec), getActiveChainId());
+    document.getElementById("vol6h").textContent = fmtVolume(volWindowWei(pts, 21600, nowSec), getActiveChainId());
+    document.getElementById("vol24h").textContent = fmtVolume(volWindowWei(pts, 86400, nowSec), getActiveChainId());
   }
   renderTrades(pts, tokenCreator);
   const section = document.getElementById("tradesSection");
