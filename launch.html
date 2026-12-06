@@ -155,6 +155,12 @@ window.addEventListener("padhaus:disconnected", () => {
   document.getElementById("launch").disabled = true;
   document.getElementById("status").textContent = "Wallet disconnected.";
 });
+const symbolInput = document.getElementById("symbol");
+symbolInput.addEventListener("input", () => {
+  const pos = symbolInput.selectionStart;
+  symbolInput.value = symbolInput.value.toUpperCase();
+  if (pos !== null) symbolInput.setSelectionRange(pos, pos);
+});
 document.getElementById("launch").onclick = async () => {
   const status = document.getElementById("status");
   const name = document.getElementById("name").value.trim();
