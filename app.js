@@ -204,15 +204,35 @@ async function ensureWalletChain(chainId) {
  * connectWallet() shows a small chooser when both are available and
  * goes straight to WalletConnect when no browser wallet is injected.
  * Both paths end in an ethers BrowserProvider over the EIP-1193
- * provider, pointed at the active chain from chains.js. */
+ * provider, pointed at the active chain from chains.js.
+ *
+ * Persistence: the chosen connection kind is kept in localStorage
+ * ("padhaus.walletKind"), and every page load silently restores the
+ * connection when the wallet still has a live authorization/session
+ * for the site — eth_accounts for an injected wallet (never
+ * eth_requestAccounts, so no popup), the provider's own persisted
+ * session for WalletConnect. Disconnect forgets the kind again. */
 
 const WC_PROJECT_ID = "5803c6fd6c9a5edce2ba7fc599059206";
 const WC_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.21.7/dist/index.umd.min.js";
+const WALLET_KIND_KEY = "padhaus.walletKind";
 
 let wcProvider = null;        // WalletConnect provider instance (once initialized)
 let wcScriptPromise = null;   // lazy CDN script load
 let activeEip1193 = null;     // EIP-1193 provider backing the live connection
 let activeWalletKind = null;  // "injected" | "walletconnect"
+let injectedListenersWired = false;
+
+function saveWalletKind(kind) {
+  try {
+    if (kind) localStorage.setItem(WALLET_KIND_KEY, kind);
+    else localStorage.removeItem(WALLET_KIND_KEY);
+  } catch (_) { /* localStorage unavailable */ }
+}
+
+function savedWalletKind() {
+  try { return localStorage.getItem(WALLET_KIND_KEY); } catch (_) { return null; }
+}
 
 function wcCtor() {
   const ns = window["@walletconnect/ethereum-provider"];
@@ -275,6 +295,7 @@ async function getWCProvider() {
 function clearActiveWallet(notify) {
   activeEip1193 = null;
   activeWalletKind = null;
+  saveWalletKind(null);
   if (notify) window.dispatchEvent(new CustomEvent("padhaus:disconnected"));
 }
 
@@ -314,20 +335,81 @@ function chooseConnectMethod() {
   });
 }
 
+/* Keep the app in sync with an injected wallet, mirroring the
+ * WalletConnect session handlers in getWCProvider(): losing every
+ * account ends the connection, switching accounts adopts the new one.
+ * Wired once, the first time an injected wallet connects. */
+function wireInjectedListeners() {
+  if (injectedListenersWired || !window.ethereum || !window.ethereum.on) return;
+  injectedListenersWired = true;
+  window.ethereum.on("accountsChanged", async (accounts) => {
+    if (activeWalletKind !== "injected") return;
+    if (!accounts || accounts.length === 0) { clearActiveWallet(true); return; }
+    try { await finishConnect(window.ethereum, "injected"); }
+    catch (_) { /* the next explicit connect retries */ }
+  });
+  window.ethereum.on("chainChanged", () => { /* the site chain is chosen in the header switcher, not by the wallet */ });
+}
+
 /* Shared tail of both connect paths: wrap the EIP-1193 provider in an
- * ethers BrowserProvider and point the wallet at the active chain. */
-async function finishConnect(eip1193, kind) {
+ * ethers BrowserProvider and point the wallet at the active chain.
+ * A silent restore (opts.restore) skips the chain-switch request, so
+ * page loads never trigger a wallet popup; the switch happens on the
+ * next explicit connect or chain-sensitive action instead. */
+async function finishConnect(eip1193, kind, opts) {
   const provider = new ethers.BrowserProvider(eip1193);
-  const network = await provider.getNetwork();
-  if (Number(network.chainId) !== activeChainId) {
-    await ensureWalletChainOn(eip1193, activeChainId);
+  if (!opts || !opts.restore) {
+    const network = await provider.getNetwork();
+    if (Number(network.chainId) !== activeChainId) {
+      await ensureWalletChainOn(eip1193, activeChainId);
+    }
   }
   const signer = await provider.getSigner();
   activeEip1193 = eip1193;
   activeWalletKind = kind;
+  saveWalletKind(kind);
+  if (kind === "injected") wireInjectedListeners();
   const account = await signer.getAddress();
   window.dispatchEvent(new CustomEvent("padhaus:connected", { detail: { account } }));
   return { provider, signer, account };
+}
+
+/* The live connection as { provider, signer, account }, or null when
+ * no wallet is connected. Pages use this to adopt a connection they
+ * did not start themselves (a silent restore, or the header button on
+ * the index page) when "padhaus:connected" fires. */
+async function currentWalletConnection() {
+  if (!activeEip1193) return null;
+  const provider = new ethers.BrowserProvider(activeEip1193);
+  const signer = await provider.getSigner();
+  const account = await signer.getAddress();
+  return { provider, signer, account };
+}
+
+/* Silent auto-reconnect on page load, driven by the persisted
+ * connection kind. Injected: eth_accounts only reports accounts the
+ * wallet has already authorized for this site, so a hit means the
+ * user connected here before and no prompt is shown. WalletConnect:
+ * initializing the provider restores its own persisted session when
+ * one exists; wc.connect() (and its QR modal) is never called here.
+ * Any failure is silent — the Connect button still works as before. */
+async function restoreWalletConnection() {
+  if (activeWalletKind) return;
+  const kind = savedWalletKind();
+  if (!kind) return;
+  try {
+    if (kind === "injected") {
+      if (!window.ethereum) { saveWalletKind(null); return; }
+      const accounts = await window.ethereum.request({ method: "eth_accounts" });
+      if (!accounts || accounts.length === 0) { saveWalletKind(null); return; }
+      await finishConnect(window.ethereum, "injected", { restore: true });
+    } else if (kind === "walletconnect") {
+      const wc = await getWCProvider();
+      const accounts = wc.accounts || [];
+      if (!wc.session || accounts.length === 0) { saveWalletKind(null); return; }
+      await finishConnect(wc, "walletconnect", { restore: true });
+    }
+  } catch (_) { /* silent: leave the persisted kind for the next load */ }
 }
 
 async function connectInjectedWallet() {
@@ -514,6 +596,9 @@ function initChainUI() {
 }
 
 document.addEventListener("DOMContentLoaded", initChainUI);
+/* Registered after initChainUI so the header wallet controls exist
+ * before a restored connection paints them via "padhaus:connected". */
+document.addEventListener("DOMContentLoaded", () => { restoreWalletConnection(); });
 
 /* ---------- Small helpers ---------- */
 

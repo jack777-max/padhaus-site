@@ -9,7 +9,7 @@
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261205i"></script>
-<script src="app.js?v=20261206a"></script>
+<script src="app.js?v=20261206b"></script>
 </head>
 <body>
 <header>
@@ -133,6 +133,17 @@ document.getElementById("connect").onclick = async () => {
   } catch (e) { document.getElementById("status").textContent = "Failed: " + e.message; }
 };
 document.getElementById("disconnect").onclick = async () => { await disconnectWallet(); };
+/* Adopt a connection restored silently on page load (or started from
+ * the header) so staking unlocks without another Connect click. */
+window.addEventListener("padhaus:connected", async () => {
+  const conn = await currentWalletConnection();
+  if (!conn) return;
+  ({ signer, account } = conn);
+  document.getElementById("acct").textContent = account;
+  document.getElementById("disconnect").style.display = "";
+  if (isStakingLive()) setWriteEnabled(true);
+  await refresh();
+});
 window.addEventListener("padhaus:disconnected", () => {
   signer = null; account = null;
   document.getElementById("acct").textContent = "";

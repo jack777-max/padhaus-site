@@ -9,7 +9,7 @@
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261205i"></script>
-<script src="app.js?v=20261206a"></script>
+<script src="app.js?v=20261206b"></script>
 </head>
 <body>
 <header>
@@ -139,6 +139,16 @@ document.getElementById("connect").onclick = async () => {
   } catch (e) { status.textContent = "Failed: " + e.message; }
 };
 document.getElementById("disconnect").onclick = async () => { await disconnectWallet(); };
+/* Adopt a connection restored silently on page load (or started from
+ * the header) so the form unlocks without another Connect click. */
+window.addEventListener("padhaus:connected", async () => {
+  const conn = await currentWalletConnection();
+  if (!conn) return;
+  ({ signer, account } = conn);
+  document.getElementById("status").textContent = "Wallet connected: " + account;
+  document.getElementById("disconnect").style.display = "";
+  document.getElementById("launch").disabled = false;
+});
 window.addEventListener("padhaus:disconnected", () => {
   signer = null; account = null;
   document.getElementById("disconnect").style.display = "none";
