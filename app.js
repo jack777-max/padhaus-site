@@ -461,8 +461,8 @@ function deploymentNotice(el) {
 
 function chainBadgeText() {
   const cfg = getChain();
-  if (!isDeployed()) return cfg.name + " · chain " + cfg.chainId;
-  return (cfg.testnet ? "Prototype — " : "") + cfg.name + " · chain " + cfg.chainId;
+  if (!isDeployed()) return cfg.name;
+  return (cfg.testnet ? "Prototype — " : "") + cfg.name;
 }
 
 async function onChainSelected(newChainId) {

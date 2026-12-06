@@ -9,8 +9,8 @@
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
-<script src="chains.js?v=20261205i"></script>
-<script src="app.js?v=20261206b"></script>
+<script src="chains.js?v=20261206a"></script>
+<script src="app.js?v=20261206c"></script>
 </head>
 <body>
 <header>
@@ -25,7 +25,7 @@
   <div class="header-right">
     <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle light or dark mode">☾</button>
     <select id="chainSwitcher" class="chain-switcher" aria-label="Network"></select>
-    <span class="badge chain-badge">Robinhood Chain · chain 4663</span>
+    <span class="badge chain-badge">Robinhood Chain</span>
   </div>
 </header>
 <main>
@@ -82,7 +82,7 @@
   <div id="groups"></div>
 </main>
 <footer>
-  <span class="muted">Padhaus — fair-launch launchpad · <span class="chain-badge">Robinhood Chain · chain 4663</span> · <a href="launch.html?chain=97">Try a free test launch on BSC Testnet</a></span>
+  <span class="muted">Padhaus — fair-launch launchpad · <span class="chain-badge">Robinhood Chain</span> · <a href="launch.html?chain=97">Try a free test launch on Binance Smart Chain Testnet</a></span>
 </footer>
 <script>
 (async () => {
@@ -128,7 +128,7 @@
         <div class="card-title">
           <h3>${esc(t.name)} <span class="muted">($${esc(t.symbol)})</span></h3>
           <div class="mono">${esc(t.addr)}</div>
-          <div class="muted">${esc(cfg.name)} · chain ${cfg.chainId}</div>
+          <div class="muted">${esc(cfg.name)}</div>
         </div>
       </div>
       <a href="token.html?address=${t.addr}&chain=${chainId}"><button class="secondary">Details / Trade</button></a>
@@ -415,7 +415,7 @@
     const badges =
       (cfg.testnet ? ' <span class="badge">Prototype</span>' : "");
     return `<section class="chain-group">
-      <h3 class="group-title">${esc(cfg.name)} <span class="muted">· chain ${cfg.chainId}</span>${badges}</h3>
+      <h3 class="group-title">${esc(cfg.name)}${badges}</h3>
       <div data-group-body="${cfg.chainId}"><p class="muted">Loading…</p></div>
     </section>`;
   }).join("");
