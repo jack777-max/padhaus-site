@@ -10,7 +10,7 @@
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261206a"></script>
-<script src="app.js?v=20261206d"></script>
+<script src="app.js?v=20261207a"></script>
 </head>
 <body>
 <header>
@@ -111,10 +111,11 @@ async function claimProfileFees(btn) {
   btn.disabled = true;
   btn.textContent = "Claiming\u2026";
   try {
-    await ensureWalletChainOn(activeEip1193, chainId);
-    const provider = new ethers.BrowserProvider(activeEip1193);
-    const s = await provider.getSigner();
-    const f = new ethers.Contract(factoryAddressFor(chainId), FACTORY_ABI, s);
+    // Verified switch: ensureChainForWrite re-reads the wallet's
+    // chainId after the switch request and aborts the claim when the
+    // wallet is still on another network.
+    const conn = await ensureChainForWrite(chainId, "claim fees");
+    const f = new ethers.Contract(factoryAddressFor(chainId), FACTORY_ABI, conn.signer);
     const tx = await f.claimCreatorFees(tokenAddr);
     await tx.wait();
     if (statsEl) statsEl.textContent = "Fees claimed on " + getChain(chainId).name + ". Tx: " + tx.hash;

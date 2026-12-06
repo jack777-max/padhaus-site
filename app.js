@@ -194,6 +194,95 @@ async function ensureWalletChain(chainId) {
   return ensureWalletChainOn(window.ethereum, chainId);
 }
 
+/* ---------- Write-time chain guard ----------
+ * The hard guarantee behind every state-changing transaction on the
+ * site (launch, buy, sell, claims, buyback, stake, unstake): the
+ * wallet must be on the chain the action targets at the moment of the
+ * click, not just whenever it happened to connect.
+ *
+ * Why this exists (bug, 2026-12-07): a silently restored connection
+ * deliberately skips the connect-time chain switch (no popups on page
+ * load), the header switcher's switch request can be rejected or
+ * silently ignored by an in-app wallet browser, and the chainChanged
+ * listener intentionally does not follow wallet-side drift — so a
+ * signer could sit on Base Chain while the site showed Robinhood
+ * Chain, and a launch went out as an eth_sendTransaction with no
+ * chainId, which the wallet then executed on ITS current network
+ * against the Robinhood factory address.
+ *
+ * ensureChainForWrite() closes that hole at the only moment that
+ * matters: it reads the wallet's live chainId from the provider,
+ * switches when needed (adding the chain from chains.js when the
+ * wallet does not know it yet), re-reads the chainId, and only then
+ * hands back a signer built on a fresh BrowserProvider. Any mismatch
+ * that survives the switch — or a rejected switch — throws, and the
+ * caller aborts before anything is submitted. */
+async function walletChainIdOn(eip1193) {
+  const hex = await eip1193.request({ method: "eth_chainId" });
+  return parseInt(hex, 16);
+}
+
+function chainGuardError(currentId, wantedId, action) {
+  const wanted = getChain(wantedId);
+  const current = getChain(currentId);
+  const where = current ? current.name : "another network";
+  return new Error(
+    "Your wallet is on " + where + ". Switch to " +
+    (wanted ? wanted.name : "the selected network") +
+    (action ? " to " + action : " to continue") + "."
+  );
+}
+
+async function ensureChainForWrite(chainId, action) {
+  if (!activeEip1193) throw new Error("Connect your wallet first.");
+  const wanted = chainId ?? activeChainId;
+  let current = await walletChainIdOn(activeEip1193);
+  if (current !== wanted) {
+    try {
+      await ensureWalletChainOn(activeEip1193, wanted);
+    } catch (_) {
+      throw chainGuardError(current, wanted, action);
+    }
+    current = await walletChainIdOn(activeEip1193);
+    if (current !== wanted) throw chainGuardError(current, wanted, action);
+  }
+  hideChainMismatchNotice();
+  const provider = new ethers.BrowserProvider(activeEip1193);
+  const signer = await provider.getSigner();
+  const account = await signer.getAddress();
+  return { provider, signer, account };
+}
+
+/* Restore-time mismatch notice. A silently restored connection never
+ * triggers a switch request (no wallet popups on page load), but when
+ * the revived session — a persisted WalletConnect session pinned to
+ * the chain it was paired on, or a browser wallet left on another
+ * network — sits on a different chain than the page's selected one,
+ * the user is told up front instead of discovering it in a wallet
+ * popup at transaction time. This is informational only; the hard
+ * enforcement is ensureChainForWrite() at click time. */
+function showChainMismatchNotice(walletChainId) {
+  hideChainMismatchNotice();
+  const el = document.createElement("div");
+  el.id = "chainMismatchNotice";
+  el.className = "banner error";
+  el.style.display = "block";
+  el.style.margin = "12px auto";
+  const current = getChain(walletChainId);
+  el.textContent =
+    "Your wallet is connected on " + (current ? current.name : "another network") +
+    ", but this page is set to " + getChain().name +
+    ". You will be asked to switch networks before any launch, trade or claim, " +
+    "and transactions stay blocked until your wallet is on " + getChain().name + ".";
+  const host = document.querySelector("main") || document.body;
+  host.insertBefore(el, host.firstChild);
+}
+
+function hideChainMismatchNotice() {
+  const el = document.getElementById("chainMismatchNotice");
+  if (el) el.remove();
+}
+
 /* ---------- Wallet connections ----------
  * Two ways in, one ethers flow out:
  *  - "injected": a browser wallet extension (MetaMask, Bitget, …) via
@@ -362,7 +451,21 @@ async function finishConnect(eip1193, kind, opts) {
     const network = await provider.getNetwork();
     if (Number(network.chainId) !== activeChainId) {
       await ensureWalletChainOn(eip1193, activeChainId);
+      // Verify the switch actually happened: some in-app wallet
+      // browsers resolve the request without switching. A connect that
+      // lands on the wrong chain fails loudly here instead of arming
+      // the pages with a wrong-network signer. (The write-time guard
+      // in ensureChainForWrite still re-checks at click time.)
+      const now = await walletChainIdOn(eip1193);
+      if (now !== activeChainId) throw chainGuardError(now, activeChainId, "connect");
     }
+  } else {
+    // Silent restore: read (never request) the revived provider's
+    // chain, and warn on the page when it is not the selected one.
+    try {
+      const restoredChain = await walletChainIdOn(eip1193);
+      if (restoredChain !== activeChainId) showChainMismatchNotice(restoredChain);
+    } catch (_) { /* a failed read is not fatal; the write guard re-checks at click time */ }
   }
   const signer = await provider.getSigner();
   activeEip1193 = eip1193;

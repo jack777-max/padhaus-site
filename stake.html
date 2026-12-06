@@ -9,7 +9,7 @@
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261206a"></script>
-<script src="app.js?v=20261206d"></script>
+<script src="app.js?v=20261207a"></script>
 </head>
 <body>
 <header>
@@ -160,6 +160,7 @@ document.getElementById("stakeBtn").onclick = async () => {
   const status = document.getElementById("status");
   const raw = document.getElementById("stakeAmount").value;
   try {
+    ({ signer, account } = await ensureChainForWrite(null, "stake"));
     const amount = ethers.parseUnits(raw, tokenDecimals);
     const staking = getReadStaking();
     const tokenAddr = await staking.stakingToken();
@@ -185,6 +186,7 @@ document.getElementById("unstakeBtn").onclick = async () => {
   const status = document.getElementById("status");
   const raw = document.getElementById("unstakeAmount").value;
   try {
+    ({ signer, account } = await ensureChainForWrite(null, "unstake"));
     const amount = ethers.parseUnits(raw, tokenDecimals);
     const write = getWriteStaking(signer);
     status.textContent = "Waiting for signature…";
@@ -199,6 +201,7 @@ document.getElementById("unstakeBtn").onclick = async () => {
 document.getElementById("claimBtn").onclick = async () => {
   const status = document.getElementById("status");
   try {
+    ({ signer, account } = await ensureChainForWrite(null, "claim"));
     const write = getWriteStaking(signer);
     status.textContent = "Waiting for signature…";
     const tx = await write.claim();

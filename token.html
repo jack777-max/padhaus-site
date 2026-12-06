@@ -9,7 +9,7 @@
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261206a"></script>
-<script src="app.js?v=20261206d"></script>
+<script src="app.js?v=20261207a"></script>
 <script src="charts.js?v=20261206c"></script>
 </head>
 <body>
@@ -259,6 +259,7 @@ document.getElementById("buyBtn").onclick = async () => {
   const status = document.getElementById("status");
   const amt = document.getElementById("buyAmount").value;
   try {
+    ({ signer, account } = await ensureChainForWrite(null, "buy"));
     const factory = getWriteFactory(signer);
     const [out] = await getReadFactory().quoteBuy(tokenAddr, ethers.parseEther(amt));
     const minOut = out * 99n / 100n; // slippage 1%
@@ -275,6 +276,7 @@ document.getElementById("buyBtn").onclick = async () => {
 document.getElementById("claimCreatorBtn").onclick = async () => {
   const status = document.getElementById("status");
   try {
+    ({ signer, account } = await ensureChainForWrite(null, "claim fees"));
     const factory = getWriteFactory(signer);
     status.textContent = "Waiting for signature\u2026";
     const tx = await factory.claimCreatorFees(tokenAddr);
@@ -288,6 +290,7 @@ document.getElementById("claimCreatorBtn").onclick = async () => {
 document.getElementById("claimCommunityBtn").onclick = async () => {
   const status = document.getElementById("status");
   try {
+    ({ signer, account } = await ensureChainForWrite(null, "claim fees"));
     const factory = getWriteFactory(signer);
     status.textContent = "Waiting for signature\u2026";
     const tx = await factory.claimCommunityFees(tokenAddr);
@@ -301,6 +304,7 @@ document.getElementById("claimCommunityBtn").onclick = async () => {
 document.getElementById("buybackBtn").onclick = async () => {
   const status = document.getElementById("status");
   try {
+    ({ signer, account } = await ensureChainForWrite(null, "execute the buyback"));
     const factory = getWriteFactory(signer);
     status.textContent = "Waiting for signature…";
     const tx = await factory.executeBuyback(tokenAddr);
@@ -316,6 +320,7 @@ document.getElementById("sellBtn").onclick = async () => {
   const status = document.getElementById("status");
   const amt = document.getElementById("sellAmount").value;
   try {
+    ({ signer, account } = await ensureChainForWrite(null, "sell"));
     const amount = ethers.parseEther(amt);
     const token = new ethers.Contract(tokenAddr, ERC20_ABI, signer);
     const fAddr = factoryAddress();
