@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Padhaus — Token Details</title>
-<link rel="stylesheet" href="style.css?v=20261206b">
+<link rel="stylesheet" href="style.css?v=20261206c">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261206a"></script>
 <script src="app.js?v=20261206c"></script>
+<script src="charts.js?v=20261206a"></script>
 </head>
 <body>
 <header>
@@ -58,9 +59,27 @@
     <p><button id="claimCreatorBtn" style="display:none">Claim creator fees</button> <button id="claimCommunityBtn" class="secondary" style="display:none">Claim community fees</button> <span class="muted">Trade fees accrue to the creator and the community wallet on every trade and can be claimed at any time.</span></p>
   </div>
   <div class="card">
-    <h3>Price chart</h3>
+    <div class="chart-head">
+      <div class="chart-head-price">
+        <div class="chart-price" id="chartPrice">—</div>
+        <div class="chart-change" id="chartChange"></div>
+      </div>
+      <div class="segmented chart-ranges" role="tablist" aria-label="Chart time range">
+        <button type="button" class="seg-btn" data-range="1h">1H</button>
+        <button type="button" class="seg-btn" data-range="6h">6H</button>
+        <button type="button" class="seg-btn active" data-range="24h">24H</button>
+        <button type="button" class="seg-btn" data-range="7d">7D</button>
+        <button type="button" class="seg-btn" data-range="all">All</button>
+      </div>
+    </div>
     <p class="muted" id="chartNote"></p>
     <div id="chartArea"><p class="muted" id="chartMsg">Loading price history...</p></div>
+    <div class="vol-windows" id="volWindows" style="display:none">
+      <div class="vol-window"><span class="vol-window-label">5m volume</span><span class="vol-window-value" id="vol5m">—</span></div>
+      <div class="vol-window"><span class="vol-window-label">1h volume</span><span class="vol-window-value" id="vol1h">—</span></div>
+      <div class="vol-window"><span class="vol-window-label">6h volume</span><span class="vol-window-value" id="vol6h">—</span></div>
+      <div class="vol-window"><span class="vol-window-label">24h volume</span><span class="vol-window-value" id="vol24h">—</span></div>
+    </div>
     <div id="tradesSection" style="display:none">
       <h3>Recent trades</h3>
       <div class="trades-scroll">
@@ -94,6 +113,7 @@ const params = new URLSearchParams(location.search);
 const tokenAddr = params.get("address");
 let signer = null, account = null;
 let tokenCreator = null; // set by refresh() from the curve; the chart scan refines it
+let chartSpotPrice = null; // live spot price (native per token), set by refresh(); chart header fallback
 
 async function refresh() {
   const factory = getReadFactory();
@@ -105,6 +125,7 @@ async function refresh() {
   document.getElementById("title").textContent = name + " ($" + symbol + ")";
   document.getElementById("addr").textContent = tokenAddr;
   document.getElementById("price").textContent = fmt(price) + " " + nativeSymbol() + " / token";
+  chartSpotPrice = Number(price) / 1e18;
   document.getElementById("realQuote").textContent = fmt(curve.realQuote) + " " + nativeSymbol();
   document.getElementById("sold").textContent = fmt(curve.tokensSold) + " token";
   document.getElementById("grad").textContent = curve.graduated ? "Graduated (curve stopped)" : "On bonding curve";
@@ -311,126 +332,19 @@ document.getElementById("sellBtn").onclick = async () => {
   } catch (e) { status.textContent = "Failed: " + (e.shortMessage || e.message); }
 };
 
-/* ---------- Price chart + recent trades ----------
- * Built from the factory's Buy / Sell logs for this token. The scan
- * walks backwards from the latest block in chunks until the token's
- * TokenCreated log turns up (that is the start of its history, and it
- * names the creator, whose trades get a "dev" label) or a chunk budget
- * runs out. Per-trade price in native currency per token:
- * Buy = (quoteInNet + fee) / tokensOut, Sell = quoteOutGross / tokensIn.
- * The chain's configured RPC is tried first; a few public RPCs refuse
- * eth_getLogs entirely (the BSC testnet dataseed answers "limit
- * exceeded" for every range), so a chain may list fallback log
- * endpoints below. Everything here is best-effort: any failure only
- * replaces the chart area with a short note and never touches the
- * rest of the page. */
-const CHART_FALLBACK_RPCS = {
-  97: ["https://bsc-testnet-rpc.publicnode.com"]
-};
-const CHART_MAX_CHUNKS = 80;
+/* ---------- Price chart + volume + recent trades ----------
+ * The series comes from charts.js: the token's Buy / Sell /
+ * BuybackExecuted events replayed against the factory's bonding
+ * curve, giving the exact spot price after every trade. The chart
+ * draws that series as an accent area line with volume bars in the
+ * same time buckets underneath; the header shows the current price
+ * and its change (24h, or since launch for tokens younger than
+ * 24h). Volume windows under the chart sum the same trade history.
+ * Everything is best-effort: any failure only replaces the chart
+ * area with a short note and never touches the rest of the page. */
 const CHART_MAX_TRADES_SHOWN = 25;
-const chartBlockTimes = new Map(); // block number -> unix seconds
-
-function chartLogProviders() {
-  const cfg = getChain();
-  const urls = [];
-  if (cfg && cfg.rpcUrl) urls.push(cfg.rpcUrl);
-  for (const u of CHART_FALLBACK_RPCS[activeChainId] || []) {
-    if (!urls.includes(u)) urls.push(u);
-  }
-  return urls.map((u) => new ethers.JsonRpcProvider(u));
-}
-
-function tradeFromLog(parsed, log) {
-  const a = parsed.args;
-  const base = {
-    block: log.blockNumber,
-    index: log.index !== undefined ? log.index : (log.logIndex || 0)
-  };
-  if (parsed.name === "Buy") {
-    const gross = a.quoteInNet + a.fee;
-    return Object.assign(base, {
-      side: "Buy", trader: String(a.buyer),
-      nativeWei: gross, tokenWei: a.tokensOut,
-      price: Number(gross) / Number(a.tokensOut)
-    });
-  }
-  return Object.assign(base, {
-    side: "Sell", trader: String(a.seller),
-    nativeWei: a.quoteOutGross, tokenWei: a.tokensIn,
-    price: Number(a.quoteOutGross) / Number(a.tokensIn)
-  });
-}
-
-/* Scans this token's factory history. Resolves with
- * { state: "ok" | "unavailable" | "error", trades, created, provider }
- * and never rejects. */
-async function fetchTokenHistory() {
-  const fAddr = factoryAddress();
-  if (!fAddr) return { state: "unavailable", trades: [] };
-  const iface = new ethers.Interface(FACTORY_ABI);
-  const topics = [[
-    iface.getEvent("TokenCreated").topicHash,
-    iface.getEvent("Buy").topicHash,
-    iface.getEvent("Sell").topicHash
-  ], ethers.zeroPadValue(tokenAddr, 32)];
-  // Preflight: pick the first RPC that actually serves eth_getLogs.
-  let provider = null, latest = 0;
-  for (const p of chartLogProviders()) {
-    try {
-      latest = await p.getBlockNumber();
-      await p.getLogs({ address: fAddr, topics, fromBlock: latest, toBlock: latest });
-      provider = p;
-      break;
-    } catch (_) { /* this RPC cannot serve logs; try the next one */ }
-  }
-  if (!provider) return { state: "error", trades: [] };
-  const trades = [];
-  let created = null;
-  let chunk = 40000;
-  let to = latest;
-  let scanned = 0;
-  while (to >= 0 && scanned < CHART_MAX_CHUNKS && !created) {
-    const from = Math.max(0, to - chunk + 1);
-    let logs;
-    try {
-      logs = await provider.getLogs({ address: fAddr, topics, fromBlock: from, toBlock: to });
-    } catch (e) {
-      const msg = String((e && e.message) || e);
-      if (/range|size|exceed/i.test(msg) && chunk > 500) {
-        chunk = Math.max(500, Math.floor(chunk / 2));
-        continue; // same window, smaller chunks
-      }
-      break; // keep whatever was collected so far
-    }
-    for (const log of logs) {
-      let parsed;
-      try { parsed = iface.parseLog({ topics: log.topics, data: log.data }); } catch (_) { continue; }
-      if (!parsed) continue;
-      if (parsed.name === "TokenCreated") created = { creator: String(parsed.args.creator) };
-      else if (parsed.name === "Buy" || parsed.name === "Sell") trades.push(tradeFromLog(parsed, log));
-    }
-    to = from - 1;
-    scanned++;
-  }
-  trades.sort((a, b) => (a.block - b.block) || (a.index - b.index));
-  return { state: "ok", trades, created, provider };
-}
-
-/* Timestamps only for the blocks the UI actually labels: the first
- * trade (chart axis) and the trades shown in the list. */
-async function fillChartBlockTimes(provider, trades) {
-  const want = new Set();
-  for (const t of trades.slice(-CHART_MAX_TRADES_SHOWN)) want.add(t.block);
-  if (trades.length) want.add(trades[0].block);
-  await Promise.all([...want].map(async (bn) => {
-    if (chartBlockTimes.has(bn)) return;
-    try {
-      const b = await provider.getBlock(bn);
-      if (b) chartBlockTimes.set(bn, b.timestamp);
-    } catch (_) { /* the row falls back to its block number */ }
-  }));
-}
+let chartSeries = null;   // last fetched series for this token
+let chartRange = "24h";   // active timeframe tab
 
 function fmtPrice(x) {
   if (!isFinite(x) || x <= 0) return "—";
@@ -440,102 +354,120 @@ function fmtPrice(x) {
   return x.toExponential(2);
 }
 
-function chartDateLabel(block) {
-  const ts = chartBlockTimes.get(block);
-  if (!ts) return "block " + block;
-  return new Date(ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+function chartAccent() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  return v || "#98ee54";
 }
 
-/* Line chart as inline SVG: one segment per trade, colored by the
- * direction of the trade that ends the segment (green buy, red sell),
- * with a dot per trade. A single trade draws as one dot on a dashed
- * line. */
-function buildChartSvg(trades) {
-  const W = 720, H = 240;
-  const padL = 8, padR = 8, padT = 18, padB = 22;
-  const iw = W - padL - padR, ih = H - padT - padB;
-  let rawMin = Infinity, rawMax = -Infinity;
-  for (const t of trades) { if (t.price < rawMin) rawMin = t.price; if (t.price > rawMax) rawMax = t.price; }
-  let min = rawMin, max = rawMax;
-  if (max > min) { const d = (max - min) * 0.1; min -= d; max += d; }
-  else { const d = Math.max(max * 0.1, 1e-18); min -= d; max += d; }
-  const b0 = trades[0].block, b1 = trades[trades.length - 1].block;
-  const X = (t) => (b1 > b0 ? padL + ((t.block - b0) / (b1 - b0)) * iw : padL + iw / 2);
-  const Y = (p) => padT + (1 - (p - min) / (max - min)) * ih;
-  const col = (side) => (side === "Buy" ? "#3fb950" : "#e5534b");
-  const sym = esc(nativeSymbol());
-  let s = '<svg class="price-chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Price chart">';
-  s += '<line x1="' + padL + '" y1="' + Y(rawMax).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(rawMax).toFixed(1) + '" stroke="rgba(127,140,160,0.55)" stroke-width="1"/>';
-  s += '<line x1="' + padL + '" y1="' + Y(rawMin).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(rawMin).toFixed(1) + '" stroke="rgba(127,140,160,0.55)" stroke-width="1"/>';
-  if (trades.length === 1) {
-    const t = trades[0];
-    s += '<line x1="' + padL + '" y1="' + Y(t.price).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(t.price).toFixed(1) + '" stroke="' + col(t.side) + '" stroke-width="1.5" stroke-dasharray="5 4"/>';
+function renderChart() {
+  const area = document.getElementById("chartArea");
+  const priceEl = document.getElementById("chartPrice");
+  const changeEl = document.getElementById("chartChange");
+  if (!area || !chartSeries) return;
+  const sym = nativeSymbol();
+  const nowSec = Math.floor(Date.now() / 1000);
+  const pts = chartSeries.points || [];
+  const lastPrice = pts.length ? pts[pts.length - 1].price : null;
+  priceEl.textContent = fmtPrice(lastPrice !== null ? lastPrice : (chartSpotPrice || NaN)) + " " + sym;
+  const change = seriesChangeCalc(pts, chartSeries.launchPrice, nowSec);
+  if (change) {
+    changeEl.textContent = fmtChangePct(change.pct) + (change.basis === "24h" ? " (24h)" : " (since launch)");
+    changeEl.style.color = changeColor(change.pct);
   } else {
-    for (let i = 1; i < trades.length; i++) {
-      const a = trades[i - 1], b = trades[i];
-      s += '<line x1="' + X(a).toFixed(1) + '" y1="' + Y(a.price).toFixed(1) + '" x2="' + X(b).toFixed(1) + '" y2="' + Y(b.price).toFixed(1) + '" stroke="' + col(b.side) + '" stroke-width="2"/>';
-    }
+    changeEl.textContent = "";
   }
-  for (const t of trades) {
-    s += '<circle cx="' + X(t).toFixed(1) + '" cy="' + Y(t.price).toFixed(1) + '" r="3.5" fill="' + col(t.side) + '" stroke="#0e1116" stroke-width="1"><title>' +
-      t.side + " · " + fmtPrice(t.price) + " " + sym + " · " + esc(chartDateLabel(t.block)) + "</title></circle>";
+  if (!pts.length) {
+    area.innerHTML = '<p class="muted">No trades yet. The chart appears with the first trade.</p>';
+  } else {
+    area.innerHTML = mainChartSvg(chartSeries, chartRange, nowSec, chartAccent());
   }
-  s += '<text class="axis-label" x="' + padL + '" y="12">' + fmtPrice(rawMax) + " " + sym + "</text>";
-  s += '<text class="axis-label" x="' + (W - padR) + '" y="' + (H - 8) + '" text-anchor="end">' + fmtPrice(rawMin) + " " + sym + "</text>";
-  s += '<text class="axis-label" x="' + padL + '" y="' + (H - 8) + '">' + esc(chartDateLabel(b0)) + "</text>";
-  if (b1 !== b0) {
-    s += '<text class="axis-label" x="' + (W - padR) + '" y="12" text-anchor="end">' + esc(chartDateLabel(b1)) + "</text>";
+  // Volume windows from the same trade history.
+  const volRow = document.getElementById("volWindows");
+  if (volRow) {
+    volRow.style.display = "";
+    document.getElementById("vol5m").textContent = fmt(volWindowWei(pts, 300, nowSec)) + " " + sym;
+    document.getElementById("vol1h").textContent = fmt(volWindowWei(pts, 3600, nowSec)) + " " + sym;
+    document.getElementById("vol6h").textContent = fmt(volWindowWei(pts, 21600, nowSec)) + " " + sym;
+    document.getElementById("vol24h").textContent = fmt(volWindowWei(pts, 86400, nowSec)) + " " + sym;
   }
-  s += "</svg>";
-  return s;
+  renderTrades(pts, tokenCreator);
+  const section = document.getElementById("tradesSection");
+  if (section) section.style.display = pts.length ? "" : "none";
 }
 
-function renderTrades(trades, creator) {
+function renderTrades(points, creator) {
   const body = document.getElementById("tradesBody");
+  if (!body) return;
   const cfg = getChain();
   const creatorLc = creator ? String(creator).toLowerCase() : null;
-  body.innerHTML = trades.slice(-CHART_MAX_TRADES_SHOWN).reverse().map((t) => {
-    const ts = chartBlockTimes.get(t.block);
-    const time = ts
-      ? '<span title="' + esc(new Date(ts * 1000).toLocaleString("en-US")) + '">' + esc(timeAgo(ts)) + "</span>"
+  body.innerHTML = points.slice(-CHART_MAX_TRADES_SHOWN).reverse().map((t) => {
+    const time = t.ts
+      ? '<span title="' + esc(new Date(t.ts * 1000).toLocaleString("en-US")) + '">' + esc(timeAgo(t.ts)) + "</span>"
       : ("block " + t.block);
-    const isDev = !!creatorLc && t.trader.toLowerCase() === creatorLc;
-    const traderHtml = (cfg && cfg.explorerUrl)
-      ? '<a href="' + esc(cfg.explorerUrl) + "/address/" + esc(t.trader) + '" target="_blank" rel="noopener">' + esc(shortAddress(t.trader)) + "</a>"
-      : esc(shortAddress(t.trader));
+    const isDev = !!creatorLc && !!t.trader && t.trader.toLowerCase() === creatorLc;
+    const traderHtml = !t.trader
+      ? '<span class="muted">buyback</span>'
+      : ((cfg && cfg.explorerUrl)
+        ? '<a href="' + esc(cfg.explorerUrl) + "/address/" + esc(t.trader) + '" target="_blank" rel="noopener">' + esc(shortAddress(t.trader)) + "</a>"
+        : esc(shortAddress(t.trader)));
     const dev = isDev ? ' <span class="badge badge-dev">dev</span>' : "";
-    const type = t.side === "Buy" ? '<span class="trade-buy">Buy</span>' : '<span class="trade-sell">Sell</span>';
+    const type = t.side === "sell"
+      ? '<span class="trade-sell">Sell</span>'
+      : '<span class="trade-buy">' + (t.side === "buyback" ? "Buyback" : "Buy") + "</span>";
     return "<tr><td>" + time + "</td><td>" + type + "</td><td>" + traderHtml + dev + "</td><td>" +
-      fmt(t.nativeWei) + "</td><td>" + fmt(t.tokenWei) + "</td><td>" + fmtPrice(t.price) + "</td></tr>";
+      fmt(t.volWei) + "</td><td>" + fmt(t.tokenWei) + "</td><td>" + fmtPrice(t.price) + "</td></tr>";
   }).join("");
+}
+
+document.querySelectorAll(".chart-ranges .seg-btn").forEach((btn) => {
+  btn.onclick = () => {
+    chartRange = btn.dataset.range;
+    document.querySelectorAll(".chart-ranges .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    renderChart();
+  };
+});
+/* A theme switch changes the accent variable; redraw so the chart
+ * follows it. */
+document.getElementById("themeToggle")?.addEventListener("click", () => setTimeout(renderChart, 0));
+
+/* Trailing-window volume sums in wei (BigInt-exact), from the same
+ * replayed trade history the chart draws. */
+function volWindowWei(points, windowSec, nowSec) {
+  let sum = 0n;
+  for (const p of points) {
+    if (!p.ts) continue;
+    const age = nowSec - p.ts;
+    if (age >= 0 && age <= windowSec) sum += p.volWei;
+  }
+  return sum;
 }
 
 async function loadChart() {
   const area = document.getElementById("chartArea");
-  const section = document.getElementById("tradesSection");
   if (!area) return;
   const note = document.getElementById("chartNote");
-  if (note) note.textContent = "Price in " + nativeSymbol() + " per token, from on-chain Buy and Sell events.";
-  if (!document.getElementById("chartMsg")) {
-    area.innerHTML = '<p class="muted" id="chartMsg">Loading price history...</p>';
+  if (note) {
+    note.textContent = "Price in " + nativeSymbol() + " per token, rebuilt from on-chain trade events. " +
+      "The bars under the chart are traded volume in the same time buckets.";
   }
-  const msg = document.getElementById("chartMsg");
+  if (!chartSeries) area.innerHTML = '<p class="muted" id="chartMsg">Loading price history...</p>';
   try {
-    const res = await fetchTokenHistory();
-    if (res.state === "unavailable") { if (msg) msg.textContent = "Price chart is not available on this network yet."; return; }
-    if (res.state === "error") { if (msg) msg.textContent = "Could not load price history right now."; return; }
-    if (!res.trades.length) {
-      if (msg) msg.textContent = "No trades yet.";
-      if (section) section.style.display = "none";
+    const series = await fetchTokenSeries(getActiveChainId(), tokenAddr);
+    if (series.state === "unavailable") {
+      area.innerHTML = '<p class="muted">Price chart is not available on this network yet.</p>';
       return;
     }
-    await fillChartBlockTimes(res.provider, res.trades);
-    area.innerHTML = buildChartSvg(res.trades);
-    renderTrades(res.trades, (res.created && res.created.creator) || tokenCreator);
-    if (section) section.style.display = "";
+    if (series.state !== "ok") {
+      area.innerHTML = '<p class="muted">Could not load price history right now.</p>';
+      return;
+    }
+    chartSeries = series;
+    if (series.graduated && note) {
+      note.textContent += " This token has graduated to a DEX pool; the chart shows its bonding-curve history.";
+    }
+    renderChart();
   } catch (_) {
-    const m = document.getElementById("chartMsg");
-    if (m) m.textContent = "Could not load price history right now.";
+    area.innerHTML = '<p class="muted">Could not load price history right now.</p>';
   }
 }
 </script>

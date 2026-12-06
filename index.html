@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Padhaus — Fair-Launch Launchpad</title>
 <meta name="description" content="Padhaus is a fair-launch launchpad: launching is free, creators set their own trade fee, and fees are frozen per token at launch.">
-<link rel="stylesheet" href="style.css?v=20261206b">
+<link rel="stylesheet" href="style.css?v=20261206c">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261206a"></script>
 <script src="app.js?v=20261206c"></script>
+<script src="charts.js?v=20261206a"></script>
 </head>
 <body>
 <header>
@@ -176,16 +177,17 @@
 
   function searchRowHtml(chainId, t) {
     const cfg = PADHAUS_CHAINS[chainId];
+    const href = "token.html?address=" + t.addr + "&chain=" + chainId;
     return `<div class="card token-card">
       <div class="card-head">
-        <div class="logo-slot">${tokenLogoPlaceholderHtml(t.symbol)}</div>
+        <a class="token-link" href="${href}"><div class="logo-slot">${tokenLogoPlaceholderHtml(t.symbol)}</div></a>
         <div class="card-title">
-          <h3>${esc(t.name)} <span class="muted">($${esc(t.symbol)})</span></h3>
+          <h3><a class="token-name-link" href="${href}">${esc(t.name)} <span class="muted">($${esc(t.symbol)})</span></a></h3>
           <div class="mono">${esc(t.addr)}</div>
           <div class="muted">${esc(cfg.name)}</div>
         </div>
       </div>
-      <a href="token.html?address=${t.addr}&chain=${chainId}"><button class="secondary">Details / Trade</button></a>
+      <a href="${href}"><button class="secondary">Details / Trade</button></a>
     </div>`;
   }
 
@@ -315,19 +317,21 @@
     const sym = g.cfg.nativeSymbol;
     const pct = progressPct(g, t);
     const mcap = mcapOf(t);
+    const href = "token.html?address=" + t.addr + "&chain=" + g.cfg.chainId;
     return `<div class="card token-card">
       <div class="trow">
         <div class="tcell tcell-token">
-          <div class="logo-slot" data-logo-slot="${t.addr}">${tokenLogoPlaceholderHtml(t.symbol)}</div>
+          <a class="token-link" href="${href}"><div class="logo-slot" data-logo-slot="${t.addr}">${tokenLogoPlaceholderHtml(t.symbol)}</div></a>
           <div class="card-title">
-            <h3>${esc(t.name)} <span class="muted">($${esc(t.symbol)})</span>${t.curve.graduated ? ' <span class="badge badge-grad">Graduated</span>' : ""}</h3>
+            <h3><a class="token-name-link" href="${href}">${esc(t.name)} <span class="muted">($${esc(t.symbol)})</span></a>${t.curve.graduated ? ' <span class="badge badge-grad">Graduated</span>' : ""}</h3>
             <div data-creator-slot="${t.addr}"></div>
           </div>
         </div>
         <div class="tcell"><span class="tcell-label">Pair</span><span>${esc(t.symbol)}/${sym}</span></div>
-        <div class="tcell"><span class="tcell-label">Price</span><span>${fmt(t.price)} ${sym}</span></div>
+        <div class="tcell"><span class="tcell-label">Price</span><span>${fmt(t.price)} ${sym}</span><span class="chg" data-change-slot="${t.addr}"></span></div>
         <div class="tcell tcell-curve"><span class="tcell-label">Curve progress</span><span class="progress"><span class="progress-fill" style="width:${pct}%"></span></span><span class="muted">${pct.toFixed(1)}% · ${t.curve.graduated ? "Graduated" : "On curve"}</span></div>
         <div class="tcell"><span class="tcell-label">Volume</span><span>${t.scanned ? fmt(t.volumeWei) + " " + sym : "—"}</span></div>
+        <div class="tcell tcell-chart"><span class="tcell-label">Last 24h</span><span class="spark-slot" data-spark-slot="${t.addr}"></span></div>
         <div class="tcell tcell-side"><span class="tcell-label">Market cap</span><span class="card-mcap-value">${fmt(mcap)} ${sym}</span></div>
         <div class="tcell tcell-side"><span class="tcell-label">Age</span><span class="muted">${t.createdAt ? timeAgo(t.createdAt) : "—"}</span></div>
       </div>
@@ -340,7 +344,7 @@
     </div>`;
   }
 
-  const TROW_HEAD_HTML = '<div class="trow-head" aria-hidden="true"><span>Token</span><span>Pair</span><span>Price</span><span>Curve progress</span><span>Volume</span><span class="thead-right">Market cap</span><span class="thead-right">Age</span></div>';
+  const TROW_HEAD_HTML = '<div class="trow-head" aria-hidden="true"><span>Token</span><span>Pair</span><span>Price</span><span>Curve progress</span><span>Volume</span><span>Last 24h</span><span class="thead-right">Market cap</span><span class="thead-right">Age</span></div>';
 
   function trendingCardHtml(g, t, rank) {
     const sym = g.cfg.nativeSymbol;
@@ -402,6 +406,58 @@
     renderTrending(chainId);
     fillMetadata(chainId);
     fillCreators(chainId);
+    observeSparks(chainId);
+  }
+
+  /* Sparklines + price change: each token's price series is rebuilt
+   * from its on-chain trade events (charts.js), but only when its row
+   * approaches the viewport, and at most two scans run at once. The
+   * series is cached in localStorage, so repeat visits are cheap.
+   * Any failure leaves the slots empty — the row itself never waits
+   * on this. */
+  const sparkObserver = ("IntersectionObserver" in window) ? new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      sparkObserver.unobserve(entry.target);
+      loadSpark(entry.target);
+    }
+  }, { rootMargin: "240px" }) : null;
+
+  function observeSparks(chainId) {
+    const body = groupBody(chainId);
+    if (!body) return;
+    body.querySelectorAll("[data-spark-slot]").forEach((el) => {
+      el.dataset.chainId = String(chainId);
+      if (sparkObserver) sparkObserver.observe(el);
+      else loadSpark(el);
+    });
+  }
+
+  function loadSpark(el) {
+    const addr = el.getAttribute("data-spark-slot");
+    const chainId = Number(el.dataset.chainId);
+    if (!addr || !chainId) return;
+    queueTokenSeries(chainId, addr).then((series) => {
+      const body = groupBody(chainId);
+      if (!body || !series || series.state !== "ok") return;
+      const nowSec = Math.floor(Date.now() / 1000);
+      const spark = sparklineSvg(series, nowSec);
+      if (spark) {
+        body.querySelectorAll('[data-spark-slot="' + addr + '"]').forEach((slot) => { slot.innerHTML = spark; });
+      }
+      const change = seriesChangeCalc(series.points, series.launchPrice, nowSec);
+      if (change) {
+        body.querySelectorAll('[data-change-slot="' + addr + '"]').forEach((slot) => {
+          slot.textContent = fmtChangePct(change.pct);
+          slot.style.color = changeColor(change.pct);
+          slot.title = change.basis === "24h" ? "Price change over the last 24 hours" : "Price change since launch";
+          const basis = document.createElement("span");
+          basis.className = "chg-basis";
+          basis.textContent = change.basis === "24h" ? " 24h" : " since launch";
+          slot.appendChild(basis);
+        });
+      }
+    }).catch(() => {});
   }
 
   /* Creator identity per card: when the creator wallet has a Padhaus
