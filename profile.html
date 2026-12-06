@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Padhaus — Deployer Profile</title>
-<meta name="description" content="Padhaus deployer profiles: the launches behind a wallet, across every Padhaus network.">
+<title>PadHaus — Deployer Profile</title>
+<meta name="description" content="PadHaus deployer profiles: the launches behind a wallet, across every PadHaus network.">
 <link rel="stylesheet" href="style.css?v=20261206c">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261207a"></script>
-<script src="app.js?v=20261207b"></script>
+<script src="app.js?v=20261207c"></script>
 </head>
 <body>
 <header>
-  <a href="index.html" class="brand"><img class="brand-mark" src="logo-mark.png" alt="">Padhaus</a> <span class="muted">— fair-launch launchpad</span>
+  <a href="index.html" class="brand"><img class="brand-mark" src="logo-mark.png" alt="">PadHaus</a> <span class="muted">— fair-launch launchpad</span>
   <nav>
     <a href="index.html">Tokens</a>
     <a href="launch.html">Launch Token</a>
@@ -44,7 +44,7 @@
   <div id="editRoot"></div>
 </main>
 <footer>
-  <span class="muted">Padhaus — fair-launch launchpad. Profiles are public and signed by their wallet; anyone can verify them.</span>
+  <span class="muted">PadHaus — fair-launch launchpad. Profiles are public and signed by their wallet; anyone can verify them.</span>
 </footer>
 <script>
 const params = new URLSearchParams(location.search);
@@ -92,7 +92,7 @@ function renderProfile() {
     "</div>" +
     (p && p.bio ? '<p class="profile-bio">' + esc(p.bio) + "</p>" : "") +
     (serviceDown ? '<p class="muted">The profile service is not available yet — showing on-chain launches only.</p>' : "") +
-    (!p && !serviceDown ? '<p class="muted">This wallet has not created a Padhaus profile yet.</p>' : "") +
+    (!p && !serviceDown ? '<p class="muted">This wallet has not created a PadHaus profile yet.</p>' : "") +
     '<h3>Tokens launched</h3><p class="muted" id="tokenStats">Scanning every network…</p><div id="tokenList"></div>';
   renderEdit();
   loadTokens();

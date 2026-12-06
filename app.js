@@ -536,8 +536,8 @@ async function getWCProvider() {
     showQrModal: true,
     rpcMap,
     metadata: {
-      name: "Padhaus",
-      description: "Padhaus — fair-launch launchpad.",
+      name: "PadHaus",
+      description: "PadHaus — fair-launch launchpad.",
       url: "https://padhaus.fun"
     }
   });
@@ -720,7 +720,7 @@ async function connectWallet() {
 
 function getWriteFactory(signer) {
   const addr = factoryAddress();
-  if (!addr) throw new Error("Padhaus has no factory on " + getChain().name + " yet.");
+  if (!addr) throw new Error("PadHaus has no factory on " + getChain().name + " yet.");
   return new ethers.Contract(addr, FACTORY_ABI, signer);
 }
 

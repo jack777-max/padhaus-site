@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Padhaus — Fair-Launch Launchpad</title>
-<meta name="description" content="Padhaus is a fair-launch launchpad: launching is free, creators set their own trade fee, and fees are frozen per token at launch.">
+<title>PadHaus — Fair-Launch Launchpad</title>
+<meta name="description" content="PadHaus is a fair-launch launchpad: launching is free, creators set their own trade fee, and fees are frozen per token at launch.">
 <link rel="stylesheet" href="style.css?v=20261206c">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261207a"></script>
-<script src="app.js?v=20261207b"></script>
+<script src="app.js?v=20261207c"></script>
 <script src="charts.js?v=20261207a"></script>
 </head>
 <body>
 <header>
-  <a href="index.html" class="brand"><img class="brand-mark" src="logo-mark.png" alt="">Padhaus</a> <span class="muted">— fair-launch launchpad</span>
+  <a href="index.html" class="brand"><img class="brand-mark" src="logo-mark.png" alt="">PadHaus</a> <span class="muted">— fair-launch launchpad</span>
   <nav>
     <a href="index.html">Tokens</a>
     <a href="launch.html">Launch Token</a>
@@ -33,7 +33,7 @@
   <section class="hero">
     <span class="badge badge-hero" data-chain-hero>Live — Robinhood Chain</span>
     <h1>Launch fair.<br><span class="hero-accent-line">Trade fair.</span></h1>
-    <p class="hero-sub">Padhaus is a fair-launch launchpad with no gatekeepers and no surprises.
+    <p class="hero-sub">PadHaus is a fair-launch launchpad with no gatekeepers and no surprises.
     Anyone can launch a token on a transparent bonding curve — and the rules you launch with
     are the rules your token keeps, forever.</p>
     <div class="hero-cta">
@@ -68,7 +68,7 @@
         to a DEX liquidity pool. A flat 2% graduation fee applies only at that moment.</p>
       </div>
     </div>
-    <p class="muted hero-note">Padhaus is live on Robinhood Chain, with more networks
+    <p class="muted hero-note">PadHaus is live on Robinhood Chain, with more networks
     on the way. Tokens are listed below grouped by network; some networks have no
     tokens yet.</p>
   </section>
@@ -102,7 +102,7 @@
   <div id="groups"></div>
 </main>
 <footer>
-  <span class="muted">Padhaus — fair-launch launchpad · <span class="chain-badge">Robinhood Chain</span></span>
+  <span class="muted">PadHaus — fair-launch launchpad · <span class="chain-badge">Robinhood Chain</span></span>
 </footer>
 <script>
 (async () => {
@@ -195,19 +195,19 @@
     const cfg = PADHAUS_CHAINS[chainId];
     const target = address.toLowerCase();
     if (!factoryAddressFor(chainId)) {
-      searchMessage("Padhaus has no factory on " + cfg.name + " yet, so address search is not available on this network.");
+      searchMessage("PadHaus has no factory on " + cfg.name + " yet, so address search is not available on this network.");
       return;
     }
     // Hidden tokens are never displayed anywhere on the site.
     if ((PADHAUS_HIDDEN_TOKENS[chainId] || []).includes(target)) {
-      searchMessage("No Padhaus token found for this address on " + cfg.name + ".");
+      searchMessage("No PadHaus token found for this address on " + cfg.name + ".");
       return;
     }
     const g = groups.get(chainId);
     if (g && g.complete) {
       const hit = g.tokens.find((t) => t.addr.toLowerCase() === target);
       if (hit) searchResults.innerHTML = searchRowHtml(chainId, hit);
-      else searchMessage("No Padhaus token found for this address on " + cfg.name + ".");
+      else searchMessage("No PadHaus token found for this address on " + cfg.name + ".");
       return;
     }
     // The group is still loading: enumerate the factory directly.
@@ -224,7 +224,7 @@
       return;
     }
     if (seq !== searchSeq) return;
-    searchMessage("No Padhaus token found for this address on " + cfg.name + ".");
+    searchMessage("No PadHaus token found for this address on " + cfg.name + ".");
   }
 
   function searchByText(q) {
@@ -463,7 +463,7 @@
     }).catch(() => {});
   }
 
-  /* Creator identity per card: when the creator wallet has a Padhaus
+  /* Creator identity per card: when the creator wallet has a PadHaus
    * profile, show its avatar + username linking to the profile page;
    * otherwise fall back to a shortened address. Lookups are batched and
    * cached inside fetchProfiles, and any failure simply leaves the

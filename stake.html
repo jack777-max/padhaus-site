@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Padhaus Staking</title>
+<title>PadHaus Staking</title>
 <link rel="stylesheet" href="style.css?v=20261206c">
 <link rel="icon" type="image/png" href="logo-mark.png">
 <script>try{var t=localStorage.getItem("padhaus.theme");if(t==="light")document.documentElement.dataset.theme="light";}catch(_){}</script>
 <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
 <script src="chains.js?v=20261207a"></script>
-<script src="app.js?v=20261207b"></script>
+<script src="app.js?v=20261207c"></script>
 </head>
 <body>
 <header>
-  <a href="index.html" class="brand"><img class="brand-mark" src="logo-mark.png" alt="">Padhaus</a> <span class="muted">- fair-launch launchpad</span>
+  <a href="index.html" class="brand"><img class="brand-mark" src="logo-mark.png" alt="">PadHaus</a> <span class="muted">- fair-launch launchpad</span>
   <nav>
     <a href="index.html">Tokens</a>
     <a href="launch.html">Launch Token</a>
@@ -30,7 +30,7 @@
 <main>
   <div id="notice" class="banner"></div>
   <h2>Stake <span id="tokenSymbolTitle">$PHAUS</span></h2>
-  <p class="muted">Stake the Padhaus token and earn a share of platform fees in <span data-native-symbol>tBNB</span>. Rewards come from the staker share of Padhaus trade fees and are split pro-rata by staked amount. No lock period: stake, unstake and claim at any time.</p>
+  <p class="muted">Stake the PadHaus token and earn a share of platform fees in <span data-native-symbol>ETH</span>. Rewards come from the staker share of PadHaus trade fees and are split pro-rata by staked amount. No lock period: stake, unstake and claim at any time.</p>
 
   <div class="card">
     <h3>Pool</h3>
@@ -53,7 +53,7 @@
       <tr><th>Your claimable rewards</th><td id="myClaimable">-</td></tr>
     </table>
     <p><button id="connect" class="secondary">Connect Wallet</button> <button id="disconnect" class="secondary" style="display:none">Disconnect</button> <span id="acct" class="muted"></span></p>
-    <p><button id="claimBtn" disabled>Claim rewards</button> <span class="muted">Pays out your accrued <span data-native-symbol>tBNB</span> rewards.</span></p>
+    <p><button id="claimBtn" disabled>Claim rewards</button> <span class="muted">Pays out your accrued <span data-native-symbol>ETH</span> rewards.</span></p>
   </div>
 
   <div class="grid">
