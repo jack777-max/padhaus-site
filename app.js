@@ -1408,7 +1408,7 @@ function shortAddress(addr) {
  * mirrored there. */
 function buildProfileMessage(f) {
   return [
-    "Padhaus profile update",
+    "PadHaus profile update",
     "",
     "Address: " + f.address,
     "Username: " + f.username,
