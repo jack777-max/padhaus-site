@@ -71,8 +71,8 @@ const PADHAUS_CHAINS = {
     nativeName: "BNB",
     explorerUrl: "https://bscscan.com",
   },
-  // Preset — not deployed yet (factoryAddress null). The graduation router
-  // for this chain is still TODO-VERIFY (see chains/base.json).
+  // OFFICIAL factory deployed 2026-12-08 from the official deployer wallet
+  // (see deployment-base.json in launchpad-proto).
   8453: {
     chainId: 8453,
     accent: "#0052ff",
@@ -80,7 +80,7 @@ const PADHAUS_CHAINS = {
     accentText: "#ffffff",
     name: "Base Chain",
     rpcUrl: "https://mainnet.base.org",
-    factoryAddress: null,
+    factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
     stakingAddress: null,
     stakingTokenAddress: null,
     nativeSymbol: "ETH",
