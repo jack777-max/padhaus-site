@@ -223,7 +223,6 @@ document.getElementById("launch").onclick = async () => {
         });
       }
     }
-    const factory = getWriteFactory(signer);
     // Pre-flight through the wallet's own provider before asking for
     // a signature. In-app wallet browsers can pass the chain guard on
     // eth_chainId while their transaction path still points at the
@@ -231,19 +230,38 @@ document.getElementById("launch").onclick = async () => {
     // opaque error and no popup ever appears. Estimating first turns
     // that into a named, fixable failure instead of a generic one.
     status.textContent = "Preparing the launch transaction…";
+    const estimateLaunch = async () => {
+      const freshFactory = getWriteFactory(signer);
+      return freshFactory.createToken.estimateGas(name, symbol, finalUri, feeBps, buybackBps, communityBps, communityWallet, { value: initialBuyValue });
+    };
     try {
-      await factory.createToken.estimateGas(name, symbol, finalUri, feeBps, buybackBps, communityBps, communityWallet, { value: initialBuyValue });
-    } catch (estimateErr) {
-      if (typeof isUserRejection === "function" && isUserRejection(estimateErr)) throw estimateErr;
-      const err = new Error(
-        "Your wallet could not prepare the launch transaction, so nothing was sent. " +
-        "If you just switched networks inside your wallet app, wait a few seconds, then disconnect and reconnect your wallet here and try again."
-      );
-      err.padhausClean = true;
-      throw err;
+      await estimateLaunch();
+    } catch (firstEstimateErr) {
+      if (typeof isUserRejection === "function" && isUserRejection(firstEstimateErr)) throw firstEstimateErr;
+      // In-app wallet browsers often report the new chain on
+      // eth_chainId seconds before their transaction path actually
+      // settles on it, so a first estimate right after a network
+      // switch can fail spuriously. Re-run the chain guard (which
+      // re-reads the wallet chain and re-requests the switch when
+      // needed), give the wallet a moment to settle, and retry once
+      // before declaring the launch unpreparable.
+      try {
+        ({ signer, account } = await ensureChainForWrite(null, "launch"));
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await estimateLaunch();
+      } catch (retryErr) {
+        if (typeof isUserRejection === "function" && isUserRejection(retryErr)) throw retryErr;
+        const err = new Error(
+          "Your wallet could not prepare the launch transaction, so nothing was sent. " +
+          "If you just switched networks inside your wallet app, wait a few seconds, then disconnect and reconnect your wallet here and try again. " +
+          "Also make sure this wallet holds a little of the network's native coin on the selected chain to pay gas."
+        );
+        err.padhausClean = true;
+        throw err;
+      }
     }
     status.textContent = "Waiting for wallet signature…";
-    const tx = await factory.createToken(name, symbol, finalUri, feeBps, buybackBps, communityBps, communityWallet, { value: initialBuyValue });
+    const tx = await getWriteFactory(signer).createToken(name, symbol, finalUri, feeBps, buybackBps, communityBps, communityWallet, { value: initialBuyValue });
     status.textContent = "Transaction sent: " + tx.hash + " — waiting for confirmation…";
     const receipt = await tx.wait();
     const count = Number(await getReadFactory().tokenCount());
