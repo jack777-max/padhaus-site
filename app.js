@@ -458,6 +458,29 @@ function syncChainMismatchNotice(chainIdLike) {
   else showChainMismatchNotice(id);
 }
 
+/* In-app wallet browsers (Bitget and friends) often switch networks
+ * inside the wallet app without firing chainChanged at the page, so a
+ * mismatch notice raised at restore time can go stale: the wallet is
+ * already on the right network while the banner still claims it is
+ * not. Re-read the wallet's live chain whenever the user returns to
+ * the page (tab visible again, window focus) and sync the notice to
+ * reality. Read-only: this never requests a switch. */
+let chainReturnRecheckWired = false;
+function wireChainReturnRecheck() {
+  if (chainReturnRecheckWired) return;
+  chainReturnRecheckWired = true;
+  const recheck = async () => {
+    if (!activeEip1193) return;
+    const id = await walletChainIdOn(activeEip1193).catch(() => null);
+    if (id !== null) syncChainMismatchNotice(id);
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") recheck();
+  });
+  window.addEventListener("focus", recheck);
+}
+document.addEventListener("DOMContentLoaded", wireChainReturnRecheck);
+
 /* ---------- Wallet connections ----------
  * Two ways in, one ethers flow out:
  *  - "injected": a browser wallet extension (MetaMask, Bitget, …) via

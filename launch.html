@@ -224,6 +224,24 @@ document.getElementById("launch").onclick = async () => {
       }
     }
     const factory = getWriteFactory(signer);
+    // Pre-flight through the wallet's own provider before asking for
+    // a signature. In-app wallet browsers can pass the chain guard on
+    // eth_chainId while their transaction path still points at the
+    // previous network; the send then dies inside the wallet with an
+    // opaque error and no popup ever appears. Estimating first turns
+    // that into a named, fixable failure instead of a generic one.
+    status.textContent = "Preparing the launch transaction…";
+    try {
+      await factory.createToken.estimateGas(name, symbol, finalUri, feeBps, buybackBps, communityBps, communityWallet, { value: initialBuyValue });
+    } catch (estimateErr) {
+      if (typeof isUserRejection === "function" && isUserRejection(estimateErr)) throw estimateErr;
+      const err = new Error(
+        "Your wallet could not prepare the launch transaction, so nothing was sent. " +
+        "If you just switched networks inside your wallet app, wait a few seconds, then disconnect and reconnect your wallet here and try again."
+      );
+      err.padhausClean = true;
+      throw err;
+    }
     status.textContent = "Waiting for wallet signature…";
     const tx = await factory.createToken(name, symbol, finalUri, feeBps, buybackBps, communityBps, communityWallet, { value: initialBuyValue });
     status.textContent = "Transaction sent: " + tx.hash + " — waiting for confirmation…";
