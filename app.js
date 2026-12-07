@@ -422,20 +422,14 @@ async function ensureChainForWrite(chainId, action) {
  * popup at transaction time. This is informational only; the hard
  * enforcement is ensureChainForWrite() at click time. */
 function showChainMismatchNotice(walletChainId) {
+  /* No mismatch banner (Ahmad, 2026-12-08): switching chains must
+   * not put warning text on the page. A wallet on another network is
+   * handled silently until an action is attempted; the write-time
+   * guard in ensureChainForWrite() then asks the wallet to switch
+   * and only speaks up if the switch truly cannot happen. This
+   * function stays as the single entry point callers use, and now
+   * only clears any banner an older build may have left behind. */
   hideChainMismatchNotice();
-  const el = document.createElement("div");
-  el.id = "chainMismatchNotice";
-  el.className = "banner error";
-  el.style.display = "block";
-  el.style.margin = "12px auto";
-  const current = getChain(walletChainId);
-  el.textContent =
-    "Your wallet is connected on " + (current ? current.name : "another network") +
-    ", but this page is set to " + getChain().name +
-    ". You will be asked to switch networks before any launch, trade or claim, " +
-    "and transactions stay blocked until your wallet is on " + getChain().name + ".";
-  const host = document.querySelector("main") || document.body;
-  host.insertBefore(el, host.firstChild);
 }
 
 function hideChainMismatchNotice() {
