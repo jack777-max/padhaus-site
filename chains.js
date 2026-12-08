@@ -56,7 +56,8 @@ const PADHAUS_CHAINS = {
     nativeName: "Ether",
     explorerUrl: "https://robinhoodchain.blockscout.com",
   },
-  // Preset — not deployed yet (factoryAddress null).
+  // OFFICIAL factory deployed 2026-12-08 from the official deployer wallet
+  // (see deployment-bsc-mainnet.json in launchpad-proto).
   56: {
     chainId: 56,
     accent: "#f0b90b",
@@ -64,7 +65,7 @@ const PADHAUS_CHAINS = {
     accentText: "#111111",
     name: "Binance Smart Chain",
     rpcUrl: "https://bsc-dataseed.bnbchain.org",
-    factoryAddress: null,
+    factoryAddress: "0x54F804803C71aDA30e32c72EFEd0D52109004752",
     stakingAddress: null,
     stakingTokenAddress: null,
     nativeSymbol: "BNB",
