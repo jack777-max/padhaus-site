@@ -1,22 +1,35 @@
-# Padhaus — fair-launch launchpad (website)
+# PadHaus, fair-launch launchpad (website)
 
-Static website for **Padhaus**, a fair-launch launchpad:
+Static website for **PadHaus**, a fair-launch launchpad live at
+https://padhaus.fun
 
-- **Free to launch** — no launch fee, gas only.
-- **Deployer-chosen trade fee** — 0–5% at launch, split 50/50 creator / platform.
-- **Fees frozen per token at launch** — never changed unilaterally.
-- **Graduation fee 2%** — tokens graduate from the bonding curve to a DEX pool.
+- **Free to launch.** No launch fee, gas only.
+- **Deployer-chosen trade fee.** 0% to 5% picked at launch, split 70% creator
+  side / 30% platform.
+- **Fees frozen per token at launch.** Never changed unilaterally.
+- **Graduation.** At 4.2 ETH of real buys (13 BNB on Binance Smart Chain) the
+  token graduates from the bonding curve to a Uniswap V3 pool (PancakeSwap V3
+  on Binance Smart Chain). The full-range LP position is held by the factory
+  permanently, with no withdrawal path. Creators keep earning from
+  post-graduation pool fees.
 
-## Status: testnet prototype
+## Status: live on mainnet
 
-This site is a **prototype running on BSC Testnet (chain 97)**. It reads the
-LaunchpadFactory contract live from `deployment-testnet.json` and talks to it
-through `app.js` (ethers.js). Testnet tokens shown here have no real-world value.
+Factories are live on three chains:
+
+- **Robinhood Chain**
+- **Base Chain**
+- **Binance Smart Chain**
+
+Factory address on all three:
+`0x54F804803C71aDA30e32c72EFEd0D52109004752`
 
 Pages:
 
-- `index.html` — landing + live token list
-- `launch.html` — launch a token (MetaMask on BSC Testnet)
-- `token.html` — token detail + buy/sell on the bonding curve
+- `index.html`, landing plus live token discovery per chain
+- `launch.html`, launch a token with your wallet
+- `token.html`, token detail, chart, buy and sell on the bonding curve
+- `profile.html`, your launches and claimable creator fees
+- `stake.html`, staking (not live yet)
 
-Served via GitHub Pages at https://padhaus.fun (custom domain; DNS at Hostinger).
+Served via GitHub Pages at https://padhaus.fun
