@@ -21,9 +21,6 @@ Factories are live on three chains:
 - **Base Chain**
 - **Binance Smart Chain**
 
-Factory address on all three:
-`0x54F804803C71aDA30e32c72EFEd0D52109004752`
-
 Pages:
 
 - `index.html`, landing plus live token discovery per chain
